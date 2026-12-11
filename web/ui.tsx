@@ -23,16 +23,24 @@ export function Link({ to, children, ...rest }: { to: string; children: ReactNod
   );
 }
 
-// Drop official logo files in web/public/logos/ and list them here to replace the letter tiles.
-const LOGOS: Partial<Record<Kind, string>> = {};
+// Logos live in web/public/logos/. Single-colour marks are drawn as a mask filled with a theme
+// colour (`tint`), so they stay legible on both themes and turn gray in dark mode.
+// A full-colour logo would set `fullColor: true`; it renders as an image, grayscaled in dark mode.
+// Remove an entry to fall back to the letter tile.
+type Logo = { src: string; tint?: string; fullColor?: boolean };
+const LOGOS: Partial<Record<Kind, Logo>> = {
+  claude: { src: "/logos/claude.png", tint: "var(--logoClaude)" },
+  chatgpt: { src: "/logos/chatgpt.png" },
+  llama: { src: "/logos/llama-cpp.png" },
+};
 const LETTER: Record<Kind, string> = { claude: "C", chatgpt: "G", llama: "L" };
 
-export function ProviderMark({ kind, image = LOGOS[kind], large }: { kind: Kind; image?: string; large?: boolean }) {
-  return (
-    <span className={`mark mark-${kind}${large ? " lg" : ""}${image ? " has-img" : ""}`} aria-hidden="true">
-      {image ? <img src={image} alt="" /> : LETTER[kind]}
-    </span>
-  );
+export function ProviderMark({ kind, logo = LOGOS[kind], large }: { kind: Kind; logo?: Logo; large?: boolean }) {
+  const cls = `mark mark-${kind}${large ? " lg" : ""}`;
+  if (!logo) return <span className={cls} aria-hidden="true">{LETTER[kind]}</span>;
+  if (logo.fullColor) return <span className={`${cls} has-img`} aria-hidden="true"><img src={logo.src} alt="" /></span>;
+  const style = { "--logo": `url("${logo.src}")`, "--tint": logo.tint } as React.CSSProperties;
+  return <span className={`${cls} has-logo`} style={style} aria-hidden="true" />;
 }
 
 const paths: Record<string, string> = {

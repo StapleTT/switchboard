@@ -121,6 +121,10 @@ docker exec -it switchboard claude      # sign in once, then exit
 
 `-p 127.0.0.1:1455:1455` lets ChatGPT sign-in finish automatically when your browser runs on the Docker host. Otherwise use the paste fallback. A llama-server on the Docker host is reachable as `host.docker.internal` (add `--add-host=host.docker.internal:host-gateway` on Linux).
 
+## Provider logos
+
+Logos live in `web/public/logos/` and are listed in `LOGOS` in `web/ui.tsx`. Single-colour marks are drawn as a CSS mask filled with a theme colour, so they read on both themes and turn gray in dark mode. Claude keeps its orange in light mode. A full-colour logo can be added with `fullColor: true`; it renders as an image, grayscaled in dark mode. Remove an entry to fall back to the letter tile.
+
 ## Choices made in v1
 
 - `node:sqlite` with plain SQL migrations (`PRAGMA user_version`) instead of better-sqlite3 + Drizzle/Kysely: no native build step, one fewer dependency, same SQLite file.

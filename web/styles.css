@@ -14,6 +14,7 @@
   --timeBg: var(--warnBg); --timeC: var(--warn);
   --markC: #C8643B; --markG: #0E8A6B; --markL: #7A5AF8; --markInk: #FFFFFF;
   --logoFilter: none;
+  --logoClaude: #D97757;
   color-scheme: light;
 }
 
@@ -30,6 +31,7 @@
   --timeBg: #EDEDED; --timeC: #0E0E0E;
   --markC: #3A3A3A; --markG: #3A3A3A; --markL: #3A3A3A; --markInk: #EDEDED;
   --logoFilter: grayscale(1);
+  --logoClaude: var(--ink);
   color-scheme: dark;
 }
 
@@ -94,6 +96,10 @@ label { display: block; font-weight: 550; margin-bottom: 6px; }
 .mark-claude { background: var(--markC); } .mark-chatgpt { background: var(--markG); } .mark-llama { background: var(--markL); }
 .mark img { width: 100%; height: 100%; object-fit: contain; border-radius: inherit; filter: var(--logoFilter); }
 .mark.has-img { background: transparent; }
+.mark.has-logo {
+  background: var(--tint, var(--ink)); border-radius: 0;
+  -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat;
+}
 
 /* pills */
 .pill {
@@ -217,6 +223,9 @@ input.chat-title { width: min(520px, 100%); border-color: var(--line2); font-wei
 .option .state { margin-left: auto; font-size: 11.5px; color: var(--muted); font-weight: 400; }
 .option svg { margin-left: auto; }
 .menu-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px; font-size: 12.5px; color: var(--muted); }
+/* Buttons inside a status note take the note's colours (the dark-mode offline note is inverted). */
+.menu-note.statebox-err button { background: transparent; color: inherit; border-color: currentColor; }
+.menu-note.statebox-err button:hover:not(:disabled) { background: rgba(0, 0, 0, .07); }
 .menu-note { margin: 4px 6px; padding: 8px 10px; border-radius: 8px; font-size: 13px; display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 
 /* ---------- admin pages ---------- */
