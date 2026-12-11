@@ -50,4 +50,8 @@ ensureDefaultProviders();
 bootstrapOwner();
 startPoller();
 
-serve({ fetch: app.fetch, port: env.port }, () => console.log(`Switchboard listening on :${env.port} (public URL ${env.appUrl})`));
+serve({ fetch: app.fetch, port: env.port }, () => console.log(`Switchboard listening on :${env.port} (public URL ${env.appUrl})`))
+  .on("error", (e: NodeJS.ErrnoException) => {
+    console.error(e.code === "EADDRINUSE" ? `Port ${env.port} is already in use. Set PORT in .env to a free port.` : e);
+    process.exit(1);
+  });
