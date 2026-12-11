@@ -1,0 +1,76 @@
+import { useEffect, useState, type ReactNode } from "react";
+import type { Kind } from "./api.ts";
+
+// ---- routing (tiny: pushState + popstate) ----
+export function navigate(to: string) {
+  history.pushState(null, "", to);
+  dispatchEvent(new PopStateEvent("popstate"));
+}
+export function usePath() {
+  const [path, setPath] = useState(location.pathname);
+  useEffect(() => {
+    const on = () => setPath(location.pathname);
+    addEventListener("popstate", on);
+    return () => removeEventListener("popstate", on);
+  }, []);
+  return path;
+}
+export function Link({ to, children, ...rest }: { to: string; children: ReactNode; className?: string; "aria-current"?: "page" }) {
+  return (
+    <a href={to} {...rest} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); navigate(to); }}>
+      {children}
+    </a>
+  );
+}
+
+// Drop official logo files in web/public/logos/ and list them here to replace the letter tiles.
+const LOGOS: Partial<Record<Kind, string>> = {};
+const LETTER: Record<Kind, string> = { claude: "C", chatgpt: "G", llama: "L" };
+
+export function ProviderMark({ kind, image = LOGOS[kind], large }: { kind: Kind; image?: string; large?: boolean }) {
+  return (
+    <span className={`mark mark-${kind}${large ? " lg" : ""}${image ? " has-img" : ""}`} aria-hidden="true">
+      {image ? <img src={image} alt="" /> : LETTER[kind]}
+    </span>
+  );
+}
+
+const paths: Record<string, string> = {
+  up: "M12 19V5M5 12l7-7 7 7",
+  stop: "M7 7h10v10H7z",
+  check: "M5 12.5l4.5 4.5L19 7",
+  chevron: "M6 9l6 6 6-6",
+  refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
+  back: "M15 18l-6-6 6-6",
+  clock: "M12 7v5l3 2M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18z",
+  plus: "M12 5v14M5 12h14",
+  lock: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z",
+  users: "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.9M15.5 3.1a3.5 3.5 0 0 1 0 6.8",
+  plug: "M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4",
+  moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
+  sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
+  logout: "M9 21H5V3h4M16 17l5-5-5-5M21 12H9",
+};
+export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+export function useTheme(): [string, () => void] {
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme || "light");
+  const toggle = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("theme", next);
+    setTheme(next);
+    fetch("/api/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ theme: next }) }).catch(() => {});
+  };
+  return [theme, toggle];
+}
+
+export async function copy(text: string) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
