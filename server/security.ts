@@ -1,8 +1,40 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 import { env } from "./env.ts";
 
 export const newToken = () => randomBytes(32).toString("base64url");
 export const hashToken = (t: string) => createHmac("sha256", env.sessionSecret).update(t).digest("hex");
+
+// Six digits for temporary logins. Stored only as an HMAC, like every other login secret.
+export const newCode = () => String(randomInt(1_000_000)).padStart(6, "0");
+
+// scrypt, parameters stored with the hash so they can be raised later.
+const SCRYPT = { N: 65536, r: 8, p: 1 };
+const derive = (pw: string, salt: Buffer, o: ScryptOptions) =>
+  new Promise<Buffer>((ok, fail) => scrypt(pw.normalize("NFKC"), salt, 32, { ...o, maxmem: 256 * 1024 * 1024 }, (e, k) => (e ? fail(e) : ok(k))));
+
+export async function hashPassword(pw: string): Promise<string> {
+  const salt = randomBytes(16);
+  const key = await derive(pw, salt, SCRYPT);
+  return `scrypt$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${salt.toString("base64")}$${key.toString("base64")}`;
+}
+
+// Always does the full work, even with no stored hash, so timing doesn't reveal which usernames exist.
+export async function checkPassword(pw: string, stored: string | null | undefined): Promise<boolean> {
+  const [, N, r, p, salt, key] = (stored || "").split("$");
+  if (!key) {
+    await derive(pw, Buffer.alloc(16), SCRYPT);
+    return false;
+  }
+  const got = await derive(pw, Buffer.from(salt, "base64"), { N: +N, r: +r, p: +p });
+  return timingSafeEqual(got, Buffer.from(key, "base64"));
+}
+
+export const passwordProblem = (pw: unknown) =>
+  typeof pw !== "string" || pw.length < 8 ? "Use at least 8 characters." : pw.length > 200 ? "Use at most 200 characters." : null;
+
+export const USERNAME = /^[a-z0-9][a-z0-9._-]{1,31}$/;
+export const usernameProblem = (u: string) =>
+  USERNAME.test(u) ? null : "Usernames are 2 to 32 characters: lowercase letters, digits, dot, dash or underscore.";
 
 // AES-256-GCM. Layout: 12-byte IV | 16-byte tag | ciphertext.
 export function encrypt(value: unknown): Buffer {

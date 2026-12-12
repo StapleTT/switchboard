@@ -77,7 +77,7 @@ chatRoutes.use("/api/*", requireUser);
 chatRoutes.get("/api/me", (c) => {
   const u = c.get("user");
   return c.json({
-    id: u.id, email: u.email, displayName: u.display_name, role: u.role,
+    id: u.id, username: u.username, displayName: u.display_name, role: u.role,
     isTemporary: !!u.is_temporary, expiresAt: u.expires_at, prefs: prefs(u),
   });
 });

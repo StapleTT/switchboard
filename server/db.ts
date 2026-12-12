@@ -95,6 +95,21 @@ const migrations = [
     created_at INTEGER NOT NULL
   );
   `,
+  // Username + password sign-in replaces email links. Temporary logins use 6-digit codes.
+  `
+  ALTER TABLE users ADD COLUMN username TEXT;
+  ALTER TABLE users ADD COLUMN password_hash TEXT;
+  UPDATE users SET username = lower(email) WHERE is_temporary = 0;
+  CREATE UNIQUE INDEX users_username ON users(username);
+  DROP TABLE login_tokens;
+  CREATE TABLE login_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL CHECK (purpose IN ('owner_setup','temp_code')),
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER
+  );
+  `,
 ];
 
 const version = (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
@@ -130,7 +145,9 @@ export function audit(actor: string | null, action: string, target: string | nul
 
 export interface UserRow {
   id: string;
-  email: string | null;
+  email: string | null; // unused since v2, kept for old rows
+  username: string | null;
+  password_hash: string | null;
   display_name: string;
   role: "owner" | "admin" | "member" | "guest";
   status: "active" | "invited" | "disabled";

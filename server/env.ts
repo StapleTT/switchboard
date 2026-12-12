@@ -29,17 +29,7 @@ export const env = {
   port: Number(process.env.PORT || 8787),
   sessionSecret: required("SESSION_SECRET"),
   encryptionKey: parseKey(required("ENCRYPTION_KEY")),
-  ownerEmail: required("OWNER_EMAIL").trim().toLowerCase(),
   dataDir: resolve(process.env.DATA_DIR || "./data"),
-  smtp: process.env.SMTP_HOST
-    ? {
-        host: process.env.SMTP_HOST,
-        port: Number(process.env.SMTP_PORT || 587),
-        user: process.env.SMTP_USER || "",
-        pass: process.env.SMTP_PASS || "",
-        from: process.env.SMTP_FROM || "Switchboard <switchboard@localhost>",
-      }
-    : null,
   anthropicApiKey: process.env.ANTHROPIC_API_KEY || "",
   claudeBin: process.env.CLAUDE_BIN || "claude",
   modelsFile: resolve(process.env.MODELS_FILE || "models.json"),

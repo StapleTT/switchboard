@@ -42,6 +42,7 @@ function Sidebar({ me, conversations, activeId }: { me: Me; conversations: Conve
         {me.isTemporary && me.expiresAt && <p className="muted small" style={{ margin: "0 10px 6px" }}>Guest access until {fmtDate(me.expiresAt)}</p>}
         {admin && <Link to="/users" className="nav-item"><Icon name="users" /><span>Users &amp; access</span></Link>}
         {admin && <Link to="/connections" className="nav-item"><Icon name="plug" /><span>Connections</span></Link>}
+        {!me.isTemporary && <Link to="/password" className="nav-item"><Icon name="lock" /><span>Change password</span></Link>}
         <button className="nav-item" onClick={toggleTheme}><Icon name={theme === "dark" ? "sun" : "moon"} /><span>{theme === "dark" ? "Light mode" : "Dark mode"}</span></button>
         <button className="nav-item" onClick={() => api("/api/auth/logout", { body: {} }).finally(() => (location.href = "/signin"))}>
           <Icon name="logout" /><span>Sign out</span>

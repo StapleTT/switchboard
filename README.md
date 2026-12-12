@@ -15,7 +15,9 @@ npm run build
 npm start
 ```
 
-On first start the server creates the owner account for `OWNER_EMAIL` and prints a one-time sign-in link to the console. Open it to sign in. Until the owner has signed in once, a fresh link is printed on every start.
+On first start the server prints a one-time setup link to the console. Open it to choose the owner's username and password. Until the owner has a password, a fresh link (valid 24 hours) is printed on every start.
+
+Locked out as owner? Run `npm start -- --reset-owner-password` (Docker: `docker run ... switchboard node server/index.ts --reset-owner-password`). It clears the owner's password, signs the owner out everywhere and prints a new setup link.
 
 Development: set `APP_URL=http://localhost:5173` in `.env`, then run `npm run dev` (Vite on 5173 proxies `/api` to the server on `PORT`). `npm test` runs the core checks; `npm run typecheck` checks types.
 
@@ -23,13 +25,11 @@ Development: set `APP_URL=http://localhost:5173` in `.env`, then run `npm run de
 
 | Variable | Meaning |
 |---|---|
-| `APP_URL` | Public URL people use, e.g. `https://chat.example.com`. Used in sign-in links and the CSRF origin check. Cookies are marked `Secure` when this is `https`. |
+| `APP_URL` | Public URL people use, e.g. `https://chat.example.com`. Used in the setup link and the CSRF origin check. Cookies are marked `Secure` when this is `https`. |
 | `PORT` | Port to listen on (default 8787). |
-| `SESSION_SECRET` | Random string. Session ids and login tokens are stored only as HMACs keyed with it. |
+| `SESSION_SECRET` | Random string. Session ids, setup links and temporary-login codes are stored only as HMACs keyed with it. |
 | `ENCRYPTION_KEY` | 32 bytes as 64 hex characters (or base64). Encrypts provider tokens and API keys at rest (AES-256-GCM). Losing it means re-entering those secrets. |
-| `OWNER_EMAIL` | The single owner. |
 | `DATA_DIR` | Where `switchboard.db` lives (default `./data`). |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | For emailing sign-in links. Leave `SMTP_HOST` empty to copy links from the Users screen instead. |
 | `ANTHROPIC_API_KEY` | Optional. Lets the owner switch Claude to API-key mode (a key can also be entered in Connections). |
 | `CLAUDE_BIN` | Path to the Claude Code CLI if `claude` isn't on `PATH`. |
 | `MODELS_FILE` | Optional path to a different `models.json`. |
@@ -100,11 +100,11 @@ Give access to llama.cpp per server ("Any model on the server"), because its mod
 
 ## Users and temporary logins
 
-**Users & access** lists everyone who can sign in. **Add user** sends a sign-in link by email (or shows it for you to copy when SMTP isn't set up). Owners and admins can use everything; members and guests use only the models you toggle on. The server checks access on every message, so a forged request gets 403.
+**Users & access** lists everyone who can sign in. People sign in with a username and password. **Add user** sets both; pass them on yourself. Anyone can change their own password under **Change password** in the sidebar (other devices get signed out). An admin can set a new password from **Edit** when someone forgets theirs. Passwords are hashed with scrypt. Owners and admins can use everything; members and guests use only the models you toggle on. The server checks access on every message, so a forged request gets 403.
 
-**Temporary login** creates a guest with a share link (`/t/<token>`) that works on any number of devices until it ends (1 hour to 30 days). When it ends, or when you press **Revoke now**, every session stops on its next request and replies that are streaming are cut off. Expired logins stay in the list until you delete them.
+**Temporary login** creates a guest with a 6-digit code, entered on the sign-in page under "I have a 6-digit code". No username or password. The code is shown once and works on any number of devices until the login ends (1 hour to 30 days). **New code** on the login's Edit panel replaces a lost code; devices already signed in stay signed in. When it ends, or when you press **Revoke now**, every session stops on its next request and replies that are streaming are cut off. Expired logins stay in the list until you delete them.
 
-Other limits: 30 messages per 5 minutes per person, an optional daily cap per person (counted from local midnight on the server), and rate limits on sign-in link requests per email and per IP.
+Other limits: 30 messages per 5 minutes per person, an optional daily cap per person (counted from local midnight on the server), and sign-in rate limits: 10 password tries per username and 20 per IP per 15 minutes; 10 code tries per IP per 15 minutes and 30 code tries per hour across everyone. That global cap is what keeps 6-digit codes from being guessed, so a burst of wrong codes blocks code sign-in for up to an hour.
 
 ## Docker
 
@@ -129,5 +129,5 @@ Logos live in `web/public/logos/` and are listed in `LOGOS` in `web/ui.tsx`. Sin
 
 - `node:sqlite` with plain SQL migrations (`PRAGMA user_version`) instead of better-sqlite3 + Drizzle/Kysely: no native build step, one fewer dependency, same SQLite file.
 - Hono on `@hono/node-server`, SSE for streaming, React + Vite, plain CSS custom properties.
-- Not built yet: passkeys (magic links only), a custom end time for temporary logins in the UI (the API accepts `expiresAt`), per-model access for llama.cpp.
+- Username + password instead of email sign-in, so no SMTP setup. Not built yet: passkeys, a custom end time for temporary logins in the UI (the API accepts `expiresAt`), per-model access for llama.cpp.
 - In-memory rate limits reset on restart.

@@ -7,10 +7,9 @@ import { join } from "node:path";
 
 process.env.SESSION_SECRET = "test";
 process.env.ENCRYPTION_KEY = "11".repeat(32);
-process.env.OWNER_EMAIL = "owner@example.com";
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "switchboard-test-"));
 
-const { encrypt, decrypt, validHost, validPort } = await import("./security.ts");
+const { encrypt, decrypt, validHost, validPort, hashPassword, checkPassword } = await import("./security.ts");
 const { buildHistory, canUse } = await import("./chat.ts");
 const { renderTranscript } = await import("./providers/claude.ts");
 const { sseData } = await import("./providers/types.ts");
@@ -68,4 +67,12 @@ test("SSE parser handles split chunks and CRLF", async () => {
   const got = [];
   for await (const e of sseData(body)) got.push(e);
   assert.deepEqual(got, [{ event: "a", data: '{"x":1}' }, { event: "message", data: "[DONE]" }]);
+});
+
+test("passwords hash with a salt and verify", async () => {
+  const h = await hashPassword("correct horse");
+  assert.notEqual(h, await hashPassword("correct horse"));
+  assert.ok(await checkPassword("correct horse", h));
+  assert.ok(!(await checkPassword("correct horsE", h)));
+  assert.ok(!(await checkPassword("anything", null)));
 });

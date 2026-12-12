@@ -11,5 +11,5 @@ export default defineConfig({
   root: "web",
   plugins: [react()],
   build: { outDir: "../dist", emptyOutDir: true },
-  server: { proxy: { "/api/": api, "/auth/": api, "/t/": api } },
+  server: { proxy: { "/api/": api } },
 });

@@ -6,7 +6,7 @@ export interface LiveProvider {
   lastSeenAt: number | null; checkedAt: number; host?: string;
 }
 export interface Me {
-  id: string; email: string | null; displayName: string; role: "owner" | "admin" | "member" | "guest";
+  id: string; username: string | null; displayName: string; role: "owner" | "admin" | "member" | "guest";
   isTemporary: boolean; expiresAt: number | null; prefs: { theme?: string };
 }
 export interface Message {

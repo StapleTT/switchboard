@@ -1,10 +1,9 @@
 import { Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import { all, audit, get, run, tx, type UserRow } from "./db.ts";
-import { issueLoginToken, magicLinkUrl, requireAdmin, requireUser, sendSignInEmail, userIsLive, type Env } from "./auth.ts";
+import { issueTempCode, requireAdmin, requireUser, userIsLive, type Env } from "./auth.ts";
 import { accessOf, cutStreams, type Access } from "./chat.ts";
-import { env } from "./env.ts";
-import { readBody } from "./security.ts";
+import { hashPassword, passwordProblem, readBody, usernameProblem } from "./security.ts";
 import { providerRow } from "./providers/index.ts";
 
 const HOUR = 3_600_000;
@@ -13,7 +12,7 @@ const ROLES = ["admin", "member", "guest"] as const;
 
 function view(u: UserRow) {
   return {
-    id: u.id, email: u.email, displayName: u.display_name, role: u.role, status: u.status,
+    id: u.id, username: u.username, hasPassword: !!u.password_hash, displayName: u.display_name, role: u.role, status: u.status,
     isTemporary: !!u.is_temporary, expiresAt: u.expires_at, revokedAt: u.revoked_at,
     expired: !!u.is_temporary && !userIsLive(u), dailyMessageCap: u.daily_message_cap,
     lastActiveAt: u.last_active_at, createdAt: u.created_at, access: accessOf(u.id),
@@ -58,34 +57,32 @@ userRoutes.use("/api/users", requireUser, requireAdmin);
 userRoutes.get("/api/users", (c) =>
   c.json({
     users: all<UserRow>("SELECT * FROM users ORDER BY role = 'owner' DESC, is_temporary, created_at").map(view),
-    smtp: !!env.smtp,
   }),
 );
 
 userRoutes.post("/api/users", async (c) => {
   const actor = c.get("user");
   const b = await readBody(c);
-  const email = String(b.email || "").trim().toLowerCase();
-  const name = String(b.displayName || "").trim().slice(0, 100);
+  const username = String(b.username || "").trim().toLowerCase();
+  const name = String(b.displayName || "").trim().slice(0, 100) || username;
   const role = ROLES.includes(b.role) ? b.role : "member";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return c.json({ error: "Enter a valid email address." }, 400);
-  if (!name) return c.json({ error: "Enter a name." }, 400);
-  if (get("SELECT 1 FROM users WHERE email = ?", email)) return c.json({ error: "That email is already on the list." }, 409);
+  const problem = usernameProblem(username) || passwordProblem(b.password);
+  if (problem) return c.json({ error: problem }, 400);
+  if (get("SELECT 1 FROM users WHERE username = ?", username)) return c.json({ error: "That username is taken." }, 409);
   const access = parseAccess(b.access ?? []);
   if (typeof access === "string") return c.json({ error: access }, 400);
   const cap = parseCap(b.dailyMessageCap);
   if (typeof cap === "string") return c.json({ error: cap }, 400);
 
   const id = randomUUID();
+  const hash = await hashPassword(b.password);
   tx(() => {
-    run("INSERT INTO users (id, email, display_name, role, status, daily_message_cap, created_at) VALUES (?,?,?,?,?,?,?)",
-      id, email, name, role, "invited", cap, Date.now());
+    run("INSERT INTO users (id, username, password_hash, display_name, role, status, daily_message_cap, created_at) VALUES (?,?,?,?,?,?,?,?)",
+      id, username, hash, name, role, "invited", cap, Date.now());
     setAccess(id, access);
   });
-  audit(actor.id, "user.added", id, { email, role, access });
-  const link = magicLinkUrl(id);
-  const sent = await sendSignInEmail(email, link, true).catch(() => false);
-  return c.json({ user: view(target(id)!), link: sent ? null : link });
+  audit(actor.id, "user.added", id, { username, role, access });
+  return c.json({ user: view(target(id)!) });
 });
 
 userRoutes.patch("/api/users/:id", async (c) => {
@@ -128,7 +125,7 @@ userRoutes.delete("/api/users/:id", (c) => {
   if (u.id === actor.id) return c.json({ error: "You can't remove yourself." }, 400);
   revokeSessions(u.id);
   run("DELETE FROM users WHERE id = ?", u.id);
-  audit(actor.id, "user.removed", u.id, { email: u.email, name: u.display_name, temporary: !!u.is_temporary });
+  audit(actor.id, "user.removed", u.id, { username: u.username, name: u.display_name, temporary: !!u.is_temporary });
   return c.json({ ok: true });
 });
 
@@ -147,14 +144,14 @@ userRoutes.post("/api/users/temporary", async (c) => {
   if (typeof cap === "string") return c.json({ error: cap }, 400);
 
   const id = randomUUID();
-  const token = tx(() => {
+  const code = tx(() => {
     run(`INSERT INTO users (id, email, display_name, role, status, is_temporary, expires_at, daily_message_cap, created_at)
          VALUES (?, NULL, ?, 'guest', 'active', 1, ?, ?, ?)`, id, label, expiresAt, cap, Date.now());
     setAccess(id, access);
-    return issueLoginToken(id, "temp_login", expiresAt);
+    return issueTempCode(id, expiresAt);
   });
   audit(actor.id, "temp_login.created", id, { label, expiresAt, access });
-  return c.json({ user: view(target(id)!), url: `${env.appUrl}/t/${token}`, expiresAt });
+  return c.json({ user: view(target(id)!), code, expiresAt });
 });
 
 userRoutes.post("/api/users/:id/revoke", (c) => {
@@ -167,11 +164,28 @@ userRoutes.post("/api/users/:id/revoke", (c) => {
   return c.json({ user: view(target(u.id)!) });
 });
 
-// A fresh sign-in link the admin can copy (when SMTP isn't set up, or the original was lost).
-userRoutes.post("/api/users/:id/link", (c) => {
+// Admin sets a person's password (new users, or a forgotten one). Their open sessions end.
+userRoutes.post("/api/users/:id/password", async (c) => {
   const u = target(c.req.param("id"));
   if (!u) return c.json({ error: "Not found" }, 404);
+  if (u.is_temporary) return c.json({ error: "Temporary logins use a code, not a password." }, 400);
+  if (u.role === "owner") return c.json({ error: "The owner changes their own password." }, 403);
+  const b = await readBody(c);
+  const problem = passwordProblem(b.password);
+  if (problem) return c.json({ error: problem }, 400);
+  run("UPDATE users SET password_hash = ? WHERE id = ?", await hashPassword(b.password), u.id);
+  revokeSessions(u.id);
+  audit(c.get("user").id, "password.set", u.id);
+  return c.json({ user: view(target(u.id)!) });
+});
+
+// A new code for a temporary login, when the first was lost. The old code stops working.
+userRoutes.post("/api/users/:id/code", (c) => {
+  const u = target(c.req.param("id"));
+  if (!u) return c.json({ error: "Not found" }, 404);
+  if (!u.is_temporary) return c.json({ error: "Only temporary logins use codes." }, 400);
   if (!userIsLive(u)) return c.json({ error: "This login has ended." }, 400);
-  if (u.is_temporary) return c.json({ url: `${env.appUrl}/t/${issueLoginToken(u.id, "temp_login", u.expires_at!)}`, expiresAt: u.expires_at });
-  return c.json({ url: magicLinkUrl(u.id), expiresAt: Date.now() + 15 * 60_000 });
+  const code = issueTempCode(u.id, u.expires_at!);
+  audit(c.get("user").id, "temp_login.new_code", u.id);
+  return c.json({ code, expiresAt: u.expires_at });
 });
