@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import type { Kind } from "./api.ts";
 
 // ---- routing (tiny: pushState + popstate) ----
@@ -71,12 +72,25 @@ export function useTheme(): [string, () => void] {
   const [theme, setTheme] = useState(document.documentElement.dataset.theme || "light");
   const toggle = () => {
     const next = theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
+    const apply = () => flushSync(() => {
+      document.documentElement.dataset.theme = next;
+      setTheme(next);
+    });
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(apply);
+    else apply();
     localStorage.setItem("theme", next);
-    setTheme(next);
     fetch("/api/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ theme: next }) }).catch(() => {});
   };
   return [theme, toggle];
+}
+
+// The brand's three dots, passing the lit one along while a line connects. Decorative unless labelled.
+export function WaitDots({ label }: { label?: string }) {
+  return (
+    <span className="wait-dots" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <i /><i /><i />
+    </span>
+  );
 }
 
 export async function copy(text: string) {

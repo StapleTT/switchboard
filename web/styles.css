@@ -35,6 +35,8 @@
   color-scheme: dark;
 }
 
+:root { --ease-out: cubic-bezier(0.16, 1, 0.3, 1); }
+
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {
@@ -283,4 +285,46 @@ table.users { width: 100%; border-collapse: collapse; background: var(--surface)
   .sidebar { display: none; }
   .users-layout { grid-template-columns: 1fr; }
   .panel { position: static; }
+}
+
+/* ---------- motion ----------
+   Feedback is fast (120-160 ms), arrivals 160-260 ms with an expo ease-out, exits are instant.
+   Nothing here hides content by default: if animations are off, everything is simply there. */
+button, .btn, .nav-item, .option, .model-btn {
+  transition: background-color .12s, border-color .12s, color .12s, opacity .12s, transform .12s var(--ease-out);
+}
+input, select, textarea, .composer { transition: border-color .15s; }
+.send:active:not(:disabled), .stop:active, .toggle-pill:active:not(:disabled) { transform: scale(.94); }
+.model-btn > svg:last-child { transition: transform .2s var(--ease-out); }
+.model-btn[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+
+.menu { transform-origin: 20px 100%; animation: menu-in .16s var(--ease-out); }
+.msg-user.enter, .msg-assistant.enter, .banner { animation: rise .22s var(--ease-out); }
+.msg-user.enter { transform-origin: 100% 100%; }
+.panel, .result { animation: panel-in .26s var(--ease-out); }
+
+@keyframes menu-in { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes panel-in { from { opacity: 0; transform: translateX(10px); } }
+
+/* Waiting on a line: the brand's three dots pass the lit one along, like a relay. */
+.wait-dots { display: inline-flex; gap: 3px; vertical-align: middle; flex: none; }
+.wait-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: block; animation: relay .9s steps(1, end) infinite; }
+.wait-dots i:nth-child(2) { animation-delay: -.6s; }
+.wait-dots i:nth-child(3) { animation-delay: -.3s; }
+@keyframes relay { 0% { opacity: 1; } 33.333% { opacity: .6; } 66.667% { opacity: .3; } }
+.msg-body.waiting { color: var(--muted); min-height: 22px; display: flex; align-items: center; }
+
+/* Theme switch crossfades (View Transitions); browsers without it switch instantly. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; animation-timing-function: ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Keep the fades that mark a state change; drop the movement. */
+  @keyframes menu-in { from { opacity: 0; } }
+  @keyframes rise { from { opacity: 0; } }
+  @keyframes panel-in { from { opacity: 0; } }
+  .send:active:not(:disabled), .stop:active, .toggle-pill:active:not(:disabled) { transform: none; }
+  .wait-dots i { animation-duration: 1.8s; }
+  .wait-dots i:nth-child(2) { animation-delay: -1.2s; }
+  .wait-dots i:nth-child(3) { animation-delay: -.6s; }
 }

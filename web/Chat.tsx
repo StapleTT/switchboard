@@ -5,7 +5,7 @@ import {
   type Conversation, type ConversationSummary, type LiveProvider, type Me, type Message, type Selection,
 } from "./api.ts";
 import { ModelMenu } from "./ModelMenu.tsx";
-import { Icon, Link, navigate, ProviderMark, useTheme } from "./ui.tsx";
+import { Icon, Link, navigate, ProviderMark, useTheme, WaitDots } from "./ui.tsx";
 
 type ModelsResponse = { providers: LiveProvider[]; defaults: { provider: string; model: string | null } };
 
@@ -57,7 +57,7 @@ function AssistantMessage({ m, providers, streaming, onRetry }: { m: Message; pr
   const kind = kindOf(m.provider);
   const timing = kind === "llama" && m.tokens_per_sec ? `${Math.round(m.tokens_per_sec)} tok/s` : m.latency_ms ? `${(m.latency_ms / 1000).toFixed(1)}s` : "";
   return (
-    <article className="msg-assistant" aria-label={`Reply from ${providerName(p, m.provider)}`}>
+    <article className={`msg-assistant${streaming ? " enter" : ""}`} aria-label={`Reply from ${providerName(p, m.provider)}`}>
       <div className="msg-label">
         <ProviderMark kind={kind} />
         <b>{providerName(p, m.provider)}</b>
@@ -69,7 +69,7 @@ function AssistantMessage({ m, providers, streaming, onRetry }: { m: Message; pr
           <Markdown>{m.content}</Markdown>
         </div>
       )}
-      {streaming && !m.content && <div className="msg-body muted cursor" aria-label="Waiting for reply" />}
+      {streaming && !m.content && <div className="msg-body waiting"><WaitDots label="Waiting for reply" /></div>}
       {m.error && (
         <div className="msg-error" role="alert">
           <span>{m.error}</span>
@@ -268,7 +268,7 @@ export function Chat({ me, conversationId }: { me: Me; conversationId: string | 
             ) : (
               <div className="msgs" aria-live="polite" aria-busy={!!streaming}>
                 {messages.map((m) =>
-                  m.role === "user" ? <div key={m.id} className="msg-user">{m.content}</div>
+                  m.role === "user" ? <div key={m.id} className={`msg-user${m.id.startsWith("tmp-") ? " enter" : ""}`}>{m.content}</div>
                   : m.role === "notice" ? <div key={m.id} className="notice" role="status"><Icon name="refresh" size={14} />{m.content}</div>
                   : <AssistantMessage key={m.id} m={m} providers={providers}
                       onRetry={m === last && m.error && !streaming && m.provider && m.model ? () => run({ retry: true }, { provider: m.provider!, model: m.model! }) : undefined} />,
@@ -289,6 +289,7 @@ export function Chat({ me, conversationId }: { me: Me; conversationId: string | 
             )}
             {loading && (
               <div className="banner banner-warn" role="status">
+                <WaitDots />
                 {queued ? "Your message is queued and will send when the model is ready." : "The server is loading a model. Your message will send when it is ready."}
                 {queued && <button type="button" className="linklike" onClick={() => { setText(queued); setQueued(null); }}>Cancel</button>}
               </div>
