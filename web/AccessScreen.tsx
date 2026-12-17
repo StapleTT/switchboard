@@ -1,48 +1,57 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import "./access-screen.css";
 
 type Stage = "blocked" | "leaving" | "open";
+type Reveal = { x: number; y: number; r: number; reduced: boolean };
 
 // This only conceals the UI. The existing server authentication still owns access.
 export function AccessScreen({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<Stage>(document.documentElement.dataset.entry === "app" ? "open" : "blocked");
   const [expanded, setExpanded] = useState(false);
   const [blockedAt] = useState(() => new Date().toLocaleString());
-  const [reveal, setReveal] = useState<{ x: number; y: number; r: number; scroll: number } | null>(null);
-  const screen = useRef<HTMLElement>(null);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const app = useRef<HTMLDivElement>(null);
   const logo = useRef<HTMLImageElement>(null);
 
-  // The app mounts underneath at once (so it loads during the reveal) while this page is cut away
-  // from the logo outward. The fragment keeps the app in the same slot, so finishing never remounts it.
+  // The app mounts on top, clipped to nothing, and then opens as a circle from the logo.
+  // The wrapper never changes, so finishing never remounts the app.
   function enter() {
     try { sessionStorage.setItem("switchboard-entry", "open"); } catch { /* Storage may be disabled. */ }
     const b = logo.current?.getBoundingClientRect();
     const x = b ? b.left + b.width / 2 : 0;
     const y = b ? b.top + b.height / 2 : 0;
-    // Stop the cut where the last painted content ends; the leftover plain backdrop fades to the app's
-    // background instead, so the edge is still slowing when it leaves the last text (and dark mode never flashes white).
-    let r = 0;
-    const range = document.createRange();
-    screen.current?.querySelectorAll(".access-logo, .access-heading > *, .access-illustration, .access-details > *").forEach((el) => {
-      range.selectNodeContents(el); // painted extent, not the full-width block box
-      const c = range.getBoundingClientRect();
-      if (!c.width) return;
-      r = Math.max(r, Math.hypot(Math.max(Math.abs(c.left - x), Math.abs(c.right - x)), Math.max(Math.abs(c.top - y), Math.abs(c.bottom - y))));
-    });
-    setReveal({ x, y, r, scroll: scrollY });
+    const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 2;
+    setReveal({ x, y, r, reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
     setStage("leaving");
   }
 
-  useLayoutEffect(() => {
-    if (stage === "leaving" && screen.current && reveal) screen.current.scrollTop = reveal.scroll;
-  }, [stage, reveal]);
-
   useEffect(() => {
     document.documentElement.dataset.entry = stage === "blocked" ? "blocked" : "app";
-    if (stage === "leaving") {
-      // Fallback for when animationend never fires (animations turned off by the browser).
-      const t = setTimeout(() => setStage("open"), 900);
-      return () => clearTimeout(t);
+    if (stage === "leaving" && reveal && app.current) {
+      const el = app.current;
+      let raf = 0;
+      let anim: Animation | null = null;
+      const finish = () => setStage("open");
+      // Start only once the app has rendered and painted: its first render and data loads would
+      // otherwise land on the animation's first frames and make it skip.
+      const begun = performance.now();
+      const play = () => {
+        anim = el.animate(
+          reveal.reduced
+            ? [{ opacity: 0 }, { opacity: 1 }]
+            : [{ clipPath: `circle(0px at ${reveal.x}px ${reveal.y}px)` }, { clipPath: `circle(${reveal.r}px at ${reveal.x}px ${reveal.y}px)` }],
+          reveal.reduced ? { duration: 160, easing: "ease-out", fill: "forwards" } : { duration: 500, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards" },
+        );
+        anim.finished.then(finish, () => {});
+      };
+      const wait = () => {
+        raf = el.firstElementChild || performance.now() - begun > 500
+          ? requestAnimationFrame(() => (raf = requestAnimationFrame(play)))
+          : requestAnimationFrame(wait);
+      };
+      wait();
+      const fallback = setTimeout(finish, 2000); // e.g. the tab went to the background mid-reveal
+      return () => { cancelAnimationFrame(raf); clearTimeout(fallback); anim?.cancel(); };
     }
     if (stage !== "blocked") return;
     const shortcut = (event: KeyboardEvent) => {
@@ -53,22 +62,24 @@ export function AccessScreen({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [stage]);
+  }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leaving = stage === "leaving";
-  const style = reveal ? { "--ox": `${reveal.x}px`, "--oy": `${reveal.y}px`, "--rmax": `${reveal.r + 32}px` } as CSSProperties : undefined;
+  // Hidden until the animation's first frame takes over.
+  const hidden: CSSProperties | undefined = leaving && reveal
+    ? (reveal.reduced ? { opacity: 0 } : { clipPath: `circle(0px at ${reveal.x}px ${reveal.y}px)` })
+    : undefined;
 
   return (
     <>
-      {stage !== "blocked" && children}
+      <div ref={app} className={`access-app${leaving ? " leaving" : ""}`} style={hidden}>
+        {stage !== "blocked" && children}
+      </div>
       {stage !== "open" && (
         <main
-          ref={screen}
-          className={`access-screen${leaving ? " leaving" : ""}`}
-          style={style}
+          className="access-screen"
           aria-hidden={leaving || undefined}
           inert={leaving || undefined}
-          onAnimationEnd={(e) => { if (e.target === e.currentTarget) setStage("open"); }}
         >
           <a className="access-logo" href="#access" onClick={(event) => { event.preventDefault(); enter(); }}>
             <img ref={logo} src="/securly/logo.svg" width="1490" height="389" alt="Securly" />

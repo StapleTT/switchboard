@@ -1,0 +1,5 @@
+NEW brave-154 cpu x1: {"PRESENTED_ALL":6,"DROPPED":1,"PRESENTED_PARTIAL":2,"PRESENTED_ALL/compositor":32,"PRESENTED_PARTIAL/compositor":2,"NO_UPDATE_DESIRED/compositor":1,"PRESENTED_ALL/main":1,"NO_UPDATE_DESIRED/main":1}
+NEW brave-154 cpu x4: {"PRESENTED_ALL":7,"DROPPED":2,"PRESENTED_PARTIAL":2,"PRESENTED_ALL/compositor":32,"PRESENTED_PARTIAL/compositor":3,"PRESENTED_ALL/main":1,"NO_UPDATE_DESIRED/main":1}
+NEW brave-154 cpu x1 slow-net: {"PRESENTED_ALL":4,"NO_UPDATE_DESIRED/main":2,"PRESENTED_ALL/main":4,"PRESENTED_PARTIAL/main":2,"DROPPED/main":2,"PRESENTED_ALL/compositor":31,"PRESENTED_PARTIAL/compositor":2,"NO_UPDATE_DESIRED/compositor":2,"PRESENTED_PARTIAL":1}
+cpu x1: click to first animated frame 62 ms
+cpu x4: click to first animated frame 156 ms

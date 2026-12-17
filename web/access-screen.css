@@ -51,20 +51,10 @@ html:not([data-entry="app"]) body { background: #fff; color-scheme: light; }
 .access-more:hover:not(:disabled) { background: none; color: #004d99; }
 .access-screen :focus-visible { outline: 2px solid #0073e6; outline-offset: 4px; }
 
-/* Reveal: the page is cut away from the logo outward, uncovering the app already mounted below. */
-@property --reveal { syntax: "<length>"; inherits: false; initial-value: 0px; }
-.access-screen.leaving {
-  position: fixed; inset: 0; z-index: 1000; overflow: hidden; pointer-events: none;
-  -webkit-mask: radial-gradient(circle at var(--ox) var(--oy), transparent var(--reveal), #000 calc(var(--reveal) + 32px));
-  mask: radial-gradient(circle at var(--ox) var(--oy), transparent var(--reveal), #000 calc(var(--reveal) + 32px));
-  animation: access-reveal 520ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-/* The backdrop holds white until the text is mostly cut away, so dark mode never shows gray text on a darkening ground. */
-@keyframes access-reveal { 55% { background-color: #fff; } to { --reveal: var(--rmax); background-color: var(--bg); } }
-@keyframes access-fade { to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .access-screen.leaving { -webkit-mask: none; mask: none; animation: access-fade 160ms ease-out forwards; }
-}
+/* Reveal: the app sits on top and opens from the logo (clip-path animated from AccessScreen.tsx). */
+.access-app { height: 100%; }
+.access-app:empty { display: none; } /* while blocked, so it takes no room above the page */
+.access-app.leaving { position: fixed; inset: 0; z-index: 1000; background: var(--bg); will-change: clip-path, opacity; }
 
 @media (max-width: 900px) {
   .access-screen { padding: 120px 28px 48px; }
