@@ -56,6 +56,7 @@ export function llamaAdapter(id: string, cfg: LlamaConfig, apiKey: string | null
           body: JSON.stringify({
             model,
             stream: true,
+            max_tokens: 16384, // llama-server's default is unlimited; a looping model would never stop
             messages: [{ role: "system", content: SYSTEM_PROMPT }, ...history],
           }),
         });

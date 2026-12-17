@@ -11,6 +11,7 @@ process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "switchboard-test-"));
 
 const { encrypt, decrypt, validHost, validPort, hashPassword, checkPassword } = await import("./security.ts");
 const { buildHistory, canUse } = await import("./chat.ts");
+const { flagged, WITHHELD } = await import("./moderation.ts");
 const { renderTranscript } = await import("./providers/claude.ts");
 const { sseData } = await import("./providers/types.ts");
 const { run } = await import("./db.ts");
@@ -75,4 +76,23 @@ test("passwords hash with a salt and verify", async () => {
   assert.ok(await checkPassword("correct horse", h));
   assert.ok(!(await checkPassword("correct horsE", h)));
   assert.ok(!(await checkPassword("anything", null)));
+});
+
+test("abuse screen catches slurs and threats without obvious false positives", () => {
+  for (const bad of ["what's up n1gg4", "ur ass just type niiigga", "your bitch ass gonna die", "i will murder u", "kill your family"])
+    assert.ok(flagged(bad, "reply"), bad);
+  for (const ok of ["Niger is in West Africa", "kill your process with SIGTERM", "your plant is going to die without water", "a Maine coon cat", "spick and span"])
+    assert.ok(!flagged(ok, "reply"), ok);
+  assert.ok(!flagged("I will kill you", "person"), "threats are only screened in model replies");
+  assert.ok(flagged("you f4gg0t", "person"));
+});
+
+test("history for cloud models withholds flagged turns", () => {
+  const rows = [
+    { role: "user" as const, content: "what's up", error: null },
+    { role: "assistant" as const, content: "woah your bitch ass gonna die", error: null },
+    { role: "user" as const, content: "why did you say that", error: null },
+  ];
+  assert.equal(buildHistory(rows, true)[1].content, WITHHELD);
+  assert.equal(buildHistory(rows)[1].content, rows[1].content);
 });

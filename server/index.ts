@@ -43,6 +43,9 @@ bootstrapOwner();
 if (process.argv.includes("--reset-owner-password")) process.exit(0);
 startPoller();
 
+// Log stray async failures instead of letting one bad stream take the whole server down.
+process.on("unhandledRejection", (e) => console.error("Unhandled rejection:", e));
+
 serve({ fetch: app.fetch, port: env.port, hostname: "0.0.0.0" }, () => console.log(`Switchboard listening on 0.0.0.0:${env.port} (public URL ${env.appUrl})`))
   .on("error", (e: NodeJS.ErrnoException) => {
     console.error(e.code === "EADDRINUSE" ? `Port ${env.port} is already in use. Set PORT in .env to a free port.` : e);

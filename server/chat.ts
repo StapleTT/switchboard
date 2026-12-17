@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { randomUUID } from "node:crypto";
-import { all, get, run, type MessageRow, type UserRow } from "./db.ts";
+import { all, audit, get, run, type MessageRow, type UserRow } from "./db.ts";
 import { isAdmin, requireUser, type Env } from "./auth.ts";
 import { rateLimited, readBody } from "./security.ts";
 import { adapterFor, config, insertModelNotices, isEnabled, liveStatus, providerRow, providerRows, refresh, type ClaudeConfig, type LiveProvider } from "./providers/index.ts";
 import { ProviderError, type ChatMessage, type SendStats } from "./providers/types.ts";
+import { flagged, WITHHELD } from "./moderation.ts";
 
 // ---- access ---------------------------------------------------------------
 
@@ -41,6 +42,13 @@ export function cutStreams(userId: string) {
   for (const ctrl of streams.get(userId)?.values() || []) ctrl.abort("revoked");
 }
 
+// ---- limits ---------------------------------------------------------------
+
+// A model stuck in a loop must not run forever: these end any reply, from any provider.
+export const MAX_REPLY_CHARS = 200_000;
+const MAX_REPLY_MS = 10 * 60_000;
+const MAX_STREAMS_PER_USER = 2;
+
 // ---- helpers --------------------------------------------------------------
 
 const prefs = (u: UserRow) => JSON.parse(u.prefs_json || "{}") as { theme?: string; provider?: string; model?: string };
@@ -52,10 +60,12 @@ function ownConversation(user: UserRow, id: string) {
 
 // User/assistant turns only, failed replies dropped, consecutive same-role turns merged
 // (some llama.cpp chat templates reject non-alternating roles).
-export function buildHistory(rows: Pick<MessageRow, "role" | "content" | "error">[]): ChatMessage[] {
+// For Claude and ChatGPT (`screen`), turns that fail the abuse screen are replaced with a placeholder.
+export function buildHistory(rows: Pick<MessageRow, "role" | "content" | "error">[], screen = false): ChatMessage[] {
   const out: ChatMessage[] = [];
-  for (const m of rows) {
-    if (m.role === "notice" || m.error || !m.content) continue;
+  for (const row of rows) {
+    if (row.role === "notice" || row.error || !row.content) continue;
+    const m = screen && flagged(row.content, row.role === "user" ? "person" : "reply") ? { ...row, content: WITHHELD } : row;
     const last = out[out.length - 1];
     if (last && last.role === m.role) last.content += `\n\n${m.content}`;
     else out.push({ role: m.role, content: m.content });
@@ -170,6 +180,14 @@ chatRoutes.post("/api/conversations/:id/messages", async (c) => {
   const row = providerRow(provider);
   if (!row || !isEnabled(row)) return c.json({ error: "That provider isn't connected." }, 409);
   if (streams.get(user.id)?.has(conv.id)) return c.json({ error: "A reply is already streaming in this chat." }, 409);
+  if ((streams.get(user.id)?.size ?? 0) >= MAX_STREAMS_PER_USER)
+    return c.json({ error: `Wait for your other chats to finish: at most ${MAX_STREAMS_PER_USER} replies at a time.` }, 429);
+  // Claude and ChatGPT run on the owner's accounts; their usage policies apply.
+  const cloud = row.kind !== "llama";
+  if (cloud && content && flagged(content, "person")) {
+    audit(user.id, "message.blocked", provider, { conversation: conv.id });
+    return c.json({ error: `Not sent: this message contains a slur, which ${row.kind === "claude" ? "Claude" : "ChatGPT"}'s usage policy doesn't allow. Local models aren't filtered.`, code: "blocked" }, 400);
+  }
 
   if (rateLimited(`send:${user.id}`, 30, 5 * 60_000)) return c.json({ error: "Slow down: 30 messages per 5 minutes." }, 429);
   if (user.daily_message_cap != null && !retry) {
@@ -206,13 +224,14 @@ chatRoutes.post("/api/conversations/:id/messages", async (c) => {
   run("UPDATE conversations SET updated_at = ? WHERE id = ?", now, conv.id);
   run("UPDATE users SET prefs_json = json_set(prefs_json, '$.provider', ?, '$.model', ?) WHERE id = ?", provider, model, user.id);
 
-  const history = buildHistory(all<MessageRow>("SELECT role, content, error FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid", conv.id));
+  const history = buildHistory(all<MessageRow>("SELECT role, content, error FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid", conv.id), cloud);
   const ctrl = new AbortController();
   const mine = streams.get(user.id) ?? new Map();
   streams.set(user.id, mine);
   mine.set(conv.id, ctrl);
   // A temporary login's stream is cut the moment the login ends.
   const expiryTimer = user.is_temporary ? setTimeout(() => ctrl.abort("expired"), Math.max(0, user.expires_at! - Date.now())) : null;
+  const slowTimer = setTimeout(() => ctrl.abort("too_slow"), MAX_REPLY_MS);
 
   return streamSSE(c, async (sse) => {
     sse.onAbort(() => ctrl.abort("client"));
@@ -226,17 +245,22 @@ chatRoutes.post("/api/conversations/:id/messages", async (c) => {
         if (ctrl.signal.aborted) break;
         firstAt ||= Date.now();
         text += chunk;
+        if (text.length > MAX_REPLY_CHARS) { ctrl.abort("too_long"); break; }
         await sse.writeSSE({ event: "delta", data: JSON.stringify({ text: chunk }) });
       }
     } catch (e) {
       error = e instanceof ProviderError ? e : new ProviderError((e as Error).message || "Unknown error");
     } finally {
       if (expiryTimer) clearTimeout(expiryTimer);
+      clearTimeout(slowTimer);
       mine.delete(conv.id);
     }
 
     const reason = ctrl.signal.aborted ? String(ctrl.signal.reason) : null;
     if (reason === "expired" || reason === "revoked") error = new ProviderError("Your login has ended.", false);
+    // Cut-off replies are saved with an error, so they stay out of the history sent to the next model.
+    if (reason === "too_long") error = new ProviderError(`Stopped: the reply passed ${MAX_REPLY_CHARS.toLocaleString("en-US")} characters. The model may be stuck in a loop.`, false);
+    if (reason === "too_slow") error = new ProviderError(`Stopped: the reply ran longer than ${MAX_REPLY_MS / 60_000} minutes.`, false);
     if (!error && !text && !reason) error = new ProviderError("The model returned an empty reply.");
     if (!text && reason && !error) return; // stopped before anything arrived: nothing to keep
 

@@ -179,9 +179,13 @@ export function Chat({ me, conversationId }: { me: Me; conversationId: string | 
     const ac = new AbortController();
     ctrl.current = ac;
     let acc = "";
+    let frame = 0; // re-render at most once per frame: a fast model sends far more chunks than that
     try {
       await streamMessage(id, { ...body, ...sel }, {
-        delta: (t) => { acc += t; setStreaming({ ...pending, content: acc }); },
+        delta: (t) => {
+          acc += t;
+          frame ||= requestAnimationFrame(() => { frame = 0; setStreaming({ ...pending, content: acc }); });
+        },
         done: (msg) => setConv((cv) => cv && { ...cv, messages: [...cv.messages, msg] }),
         error: (message, _r) => setConv((cv) => cv && { ...cv, messages: [...cv.messages, { ...pending, id: `err-${Date.now()}`, content: acc, error: message }] }),
       }, ac.signal);
@@ -199,6 +203,7 @@ export function Chat({ me, conversationId }: { me: Me; conversationId: string | 
         }
       }
     } finally {
+      cancelAnimationFrame(frame);
       ctrl.current = null;
       setStreaming(null);
       loadConversations();
