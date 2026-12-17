@@ -65,10 +65,10 @@ export function buildHistory(rows: Pick<MessageRow, "role" | "content" | "error"
   const out: ChatMessage[] = [];
   for (const row of rows) {
     if (row.role === "notice" || row.error || !row.content) continue;
-    const m = screen && flagged(row.content, row.role === "user" ? "person" : "reply") ? { ...row, content: WITHHELD } : row;
+    const content = screen && flagged(row.content, row.role === "user" ? "person" : "reply") ? WITHHELD : row.content;
     const last = out[out.length - 1];
-    if (last && last.role === m.role) last.content += `\n\n${m.content}`;
-    else out.push({ role: m.role, content: m.content });
+    if (last && last.role === row.role) last.content += `\n\n${content}`;
+    else out.push({ role: row.role, content });
   }
   return out;
 }

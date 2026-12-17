@@ -45,12 +45,12 @@ export function AccessScreen({ children }: { children: ReactNode }) {
         anim.finished.then(finish, () => {});
       };
       const wait = () => {
-        raf = el.firstElementChild || performance.now() - begun > 500
+        raf = el.firstElementChild || performance.now() - begun > 1500
           ? requestAnimationFrame(() => (raf = requestAnimationFrame(play)))
           : requestAnimationFrame(wait);
       };
       wait();
-      const fallback = setTimeout(finish, 2000); // e.g. the tab went to the background mid-reveal
+      const fallback = setTimeout(finish, 3000); // e.g. the tab went to the background mid-reveal
       return () => { cancelAnimationFrame(raf); clearTimeout(fallback); anim?.cancel(); };
     }
     if (stage !== "blocked") return;
@@ -65,14 +65,16 @@ export function AccessScreen({ children }: { children: ReactNode }) {
   }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leaving = stage === "leaving";
-  // Hidden until the animation's first frame takes over.
-  const hidden: CSSProperties | undefined = leaving && reveal
-    ? (reveal.reduced ? { opacity: 0 } : { clipPath: `circle(0px at ${reveal.x}px ${reveal.y}px)` })
-    : undefined;
+  // Outside the reveal the wrapper generates no box, so the app lays out exactly as if it were not there.
+  // During it, the wrapper covers the page and stays hidden until the animation's first frame takes over.
+  const style: CSSProperties = leaving && reveal
+    ? { position: "fixed", inset: 0, zIndex: 1000, background: "var(--bg)", willChange: "clip-path, opacity",
+        ...(reveal.reduced ? { opacity: 0 } : { clipPath: `circle(0px at ${reveal.x}px ${reveal.y}px)` }) }
+    : { display: "contents" };
 
   return (
     <>
-      <div ref={app} className={`access-app${leaving ? " leaving" : ""}`} style={hidden}>
+      <div ref={app} style={style}>
         {stage !== "blocked" && children}
       </div>
       {stage !== "open" && (
