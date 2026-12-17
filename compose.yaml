@@ -1,0 +1,25 @@
+# Start:  docker compose up -d
+# Then:   docker compose logs switchboard   (open the setup link it prints)
+# Different port or address? Set SWITCHBOARD_PORT / SWITCHBOARD_URL in your shell or in .env next to this file.
+services:
+  switchboard:
+    build: .
+    image: switchboard
+    restart: unless-stopped
+    network_mode: bridge # one container needs no network of its own (and some hosts can't create one)
+    ports:
+      - "${SWITCHBOARD_PORT:-8787}:8787"
+      - "127.0.0.1:1455:1455" # ChatGPT sign-in callback, local browser only
+    environment:
+      # The address people type in the browser. Must match exactly, or sign-in requests are rejected.
+      APP_URL: ${SWITCHBOARD_URL:-http://localhost:${SWITCHBOARD_PORT:-8787}}
+      # Optional: ANTHROPIC_API_KEY, SESSION_SECRET, ENCRYPTION_KEY (generated into the data volume when unset).
+    volumes:
+      - data:/data                    # database and generated secrets
+      - claude:/home/node/.claude     # Claude Code CLI sign-in
+    extra_hosts:
+      - host.docker.internal:host-gateway # reach a llama-server running on this machine
+
+volumes:
+  data:
+  claude:

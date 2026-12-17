@@ -1,15 +1,25 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
-function required(name: string): string {
-  const v = process.env[name];
-  if (!v) {
-    console.error(`Missing ${name} in environment. See .env.example.`);
-    process.exit(1);
+const dataDir = resolve(process.env.DATA_DIR || "./data");
+
+// A secret not set in the environment is generated once and kept in DATA_DIR/secrets.json,
+// so a first `docker compose up` needs no configuration.
+// ponytail: the encryption key then sits beside the data it protects; set both in the environment to keep them apart.
+function secret(name: string): string {
+  if (process.env[name]) return process.env[name];
+  const file = join(dataDir, "secrets.json");
+  const saved: Record<string, string> = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  if (!saved[name]) {
+    saved[name] = randomBytes(32).toString("hex");
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(file, JSON.stringify(saved, null, 2) + "\n", { mode: 0o600 });
+    console.log(`Generated ${name} and saved it in ${file}.`);
   }
-  return v;
+  return saved[name];
 }
 
 function parseKey(raw: string): Buffer {
@@ -27,9 +37,9 @@ export const env = {
   appUrl: appUrl.origin,
   secureCookies: appUrl.protocol === "https:",
   port: Number(process.env.PORT || 8787),
-  sessionSecret: required("SESSION_SECRET"),
-  encryptionKey: parseKey(required("ENCRYPTION_KEY")),
-  dataDir: resolve(process.env.DATA_DIR || "./data"),
+  sessionSecret: secret("SESSION_SECRET"),
+  encryptionKey: parseKey(secret("ENCRYPTION_KEY")),
+  dataDir,
   anthropicApiKey: process.env.ANTHROPIC_API_KEY || "",
   claudeBin: process.env.CLAUDE_BIN || "claude",
   modelsFile: resolve(process.env.MODELS_FILE || "models.json"),

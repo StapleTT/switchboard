@@ -4,7 +4,17 @@ A small self-hosted chat app where every message can go to a different model: Cl
 
 One Node process serves the API and the built frontend. Data lives in one SQLite file.
 
-## Install
+## Quick start with Docker
+
+```sh
+docker compose up -d
+docker compose logs switchboard     # open the setup link it prints
+docker compose exec switchboard claude   # optional: sign the Claude CLI in once
+```
+
+That's all the setup: secrets are generated on first start, and the database, secrets and Claude sign-in live in Docker volumes. Open http://localhost:8787 afterwards. More options under [Docker](#docker).
+
+## Install without Docker
 
 Requirements: Node.js 24 or newer (the server runs its TypeScript directly and uses the built-in `node:sqlite`).
 
@@ -17,7 +27,7 @@ npm start
 
 On first start the server prints a one-time setup link to the console. Open it to choose the owner's username and password. Until the owner has a password, a fresh link (valid 24 hours) is printed on every start.
 
-Locked out as owner? Run `npm start -- --reset-owner-password` (Docker: `docker run ... switchboard node server/index.ts --reset-owner-password`). It clears the owner's password, signs the owner out everywhere and prints a new setup link.
+Locked out as owner? Run `npm start -- --reset-owner-password` (Docker: `docker compose exec switchboard node server/index.ts --reset-owner-password`). It clears the owner's password, signs the owner out everywhere, prints a new setup link and exits. The running server keeps going; open the link there.
 
 Development: set `APP_URL=http://localhost:5173` in `.env`, then run `npm run dev` (Vite on 5173 proxies `/api` to the server on `PORT`). `npm test` runs the core checks; `npm run typecheck` checks types.
 
@@ -27,14 +37,14 @@ Development: set `APP_URL=http://localhost:5173` in `.env`, then run `npm run de
 |---|---|
 | `APP_URL` | Public URL people use, e.g. `https://chat.example.com`. Used in the setup link and the CSRF origin check. Cookies are marked `Secure` when this is `https`. |
 | `PORT` | Port to listen on (default 8787). |
-| `SESSION_SECRET` | Random string. Session ids, setup links and temporary-login codes are stored only as HMACs keyed with it. |
-| `ENCRYPTION_KEY` | 32 bytes as 64 hex characters (or base64). Encrypts provider tokens and API keys at rest (AES-256-GCM). Losing it means re-entering those secrets. |
+| `SESSION_SECRET` | Optional. Random string. Session ids, setup links and temporary-login codes are stored only as HMACs keyed with it. |
+| `ENCRYPTION_KEY` | Optional. 32 bytes as 64 hex characters (or base64). Encrypts provider tokens and API keys at rest (AES-256-GCM). Losing it means re-entering those secrets. |
 | `DATA_DIR` | Where `switchboard.db` lives (default `./data`). |
 | `ANTHROPIC_API_KEY` | Optional. Lets the owner switch Claude to API-key mode (a key can also be entered in Connections). |
 | `CLAUDE_BIN` | Path to the Claude Code CLI if `claude` isn't on `PATH`. |
 | `MODELS_FILE` | Optional path to a different `models.json`. |
 
-Generate secrets with:
+When either secret is unset, the server generates it once and keeps it in `DATA_DIR/secrets.json` (mode 600). That is convenient, but the encryption key then sits next to the data it encrypts, so a copy of `DATA_DIR` holds both. To keep them apart, set both yourself. Generate one with:
 
 ```sh
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -108,18 +118,28 @@ Other limits: 30 messages per 5 minutes per person, an optional daily cap per pe
 
 ## Docker
 
-The Claude adapter needs the Claude Code CLI inside the container, signed in. The image installs the CLI; sign in once and keep its config in a volume:
+`compose.yaml` builds the image (Node 24 plus the Claude Code CLI) and runs it as the unprivileged `node` user:
 
 ```sh
-docker build -t switchboard .
-docker run -d --name switchboard --env-file .env \
-  -p 8787:8787 -p 127.0.0.1:1455:1455 \
-  -v switchboard-data:/data -v switchboard-claude:/home/node/.claude \
-  switchboard
-docker exec -it switchboard claude      # sign in once, then exit
+docker compose up -d --build
+docker compose logs switchboard          # setup link
+docker compose exec switchboard claude   # sign the Claude CLI in once, then /exit
 ```
 
-`-p 127.0.0.1:1455:1455` lets ChatGPT sign-in finish automatically when your browser runs on the Docker host. Otherwise use the paste fallback. A llama-server on the Docker host is reachable as `host.docker.internal` (add `--add-host=host.docker.internal:host-gateway` on Linux).
+Settings, read from your shell or from a `.env` file next to `compose.yaml`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SWITCHBOARD_PORT` | `8787` | Port on this machine. |
+| `SWITCHBOARD_URL` | `http://localhost:<port>` | The exact address people type in the browser. Set it when you reach the app by LAN address, hostname or HTTPS proxy, e.g. `SWITCHBOARD_URL=https://chat.example.com`. Requests from any other origin are rejected, so a wrong value makes sign-in fail with "Cross-site request blocked". |
+
+Anything else from the `.env` table above (`ANTHROPIC_API_KEY`, `SESSION_SECRET`, …) goes under `environment:` in `compose.yaml`.
+
+- Volumes: `data` holds the database and generated secrets; `claude` holds the Claude CLI sign-in. `docker compose down` keeps them; `down -v` deletes everything.
+- Port 1455 is published on `127.0.0.1` only, so ChatGPT sign-in finishes on its own when your browser runs on the Docker host. Otherwise use the paste fallback.
+- A `llama-server` on the Docker host is reachable as host `host.docker.internal`.
+- The service uses Docker's default bridge network, so compose doesn't need to create one.
+- Update: `git pull && docker compose up -d --build`.
 
 ## Provider logos
 

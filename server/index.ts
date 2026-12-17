@@ -48,6 +48,8 @@ if (existsSync("dist/index.html")) {
 
 ensureDefaultProviders();
 bootstrapOwner();
+// Run beside a live server (e.g. `docker compose exec`): print the setup link and leave.
+if (process.argv.includes("--reset-owner-password")) process.exit(0);
 startPoller();
 
 serve({ fetch: app.fetch, port: env.port }, () => console.log(`Switchboard listening on :${env.port} (public URL ${env.appUrl})`))
