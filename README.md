@@ -41,7 +41,7 @@ Development: set `APP_URL=http://localhost:5173` in `.env`, then run `npm run de
 
 | Variable | Meaning |
 |---|---|
-| `APP_URL` | Public URL people use, e.g. `https://chat.example.com`. Used in the setup link and the CSRF origin check. Cookies are marked `Secure` when this is `https`. |
+| `APP_URL` | Public URL people use, e.g. `https://chat.example.com`. Used in the setup link. Cookies are marked `Secure` when this is `https`. |
 | `PORT` | Port to listen on (default 8787). |
 | `SESSION_SECRET` | Optional. Random string. Session ids, setup links and temporary-login codes are stored only as HMACs keyed with it. |
 | `ENCRYPTION_KEY` | Optional. 32 bytes as 64 hex characters (or base64). Encrypts provider tokens and API keys at rest (AES-256-GCM). Losing it means re-entering those secrets. |
@@ -137,7 +137,7 @@ Settings, read from your shell or from a `.env` file next to `compose.yaml`:
 | Variable | Default | Meaning |
 |---|---|---|
 | `SWITCHBOARD_PORT` | `8787` | Port on this machine. |
-| `SWITCHBOARD_URL` | `http://localhost:<port>` | The exact address people type in the browser. Set it when you reach the app by LAN address, hostname or HTTPS proxy, e.g. `SWITCHBOARD_URL=https://chat.example.com`. Requests from any other origin are rejected, so a wrong value makes sign-in fail with "Cross-site request blocked". |
+| `SWITCHBOARD_URL` | `http://localhost:<port>` | The exact address people type in the browser. Set it when you reach the app by LAN address, hostname or HTTPS proxy, e.g. `SWITCHBOARD_URL=https://chat.example.com`. Used in the printed setup link. |
 
 Anything else from the `.env` table above (`ANTHROPIC_API_KEY`, `SESSION_SECRET`, …) goes under `environment:` in `compose.yaml`.
 

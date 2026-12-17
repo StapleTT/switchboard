@@ -23,15 +23,6 @@ app.use(secureHeaders({
     frameAncestors: ["'none'"],
   },
 }));
-// CSRF: mutating requests from a browser must come from our own origin (plus SameSite=Lax cookies).
-app.use("/api/*", async (c, next) => {
-  if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
-    const origin = c.req.header("origin");
-    const site = c.req.header("sec-fetch-site");
-    if ((origin && origin !== env.appUrl) || (site && site !== "same-origin")) return c.json({ error: "Cross-site request blocked" }, 403);
-  }
-  await next();
-});
 
 app.route("/", authRoutes);
 app.route("/", userRoutes);

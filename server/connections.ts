@@ -135,7 +135,9 @@ connectionRoutes.get("/api/providers/chatgpt/oauth/start", (c) => {
   const { url, hostId } = startAuthorization(cfg, old?.idToken ?? null);
   if (!cfg.hostId) saveConfig("chatgpt", { ...cfg, hostId });
   const actorId = c.get("user").id;
-  listenForCallback((u) => finishChatgpt(u, actorId), env.appUrl);
+  // Send the browser back to the address the owner is actually using, not APP_URL.
+  // (Referer keeps the https scheme behind a TLS proxy; the request URL is the fallback.)
+  listenForCallback((u) => finishChatgpt(u, actorId), new URL(c.req.header("referer") || c.req.url).origin);
   return c.json({ url });
 });
 
