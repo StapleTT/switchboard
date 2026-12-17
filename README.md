@@ -4,6 +4,12 @@ A small self-hosted chat app where every message can go to a different model: Cl
 
 One Node process serves the API and the built frontend. Data lives in one SQLite file.
 
+## Entry screen
+
+New tabs open on a Securly-style blocked page. Click the Securly logo at the top left, or press **Ctrl+Shift+S** (**Cmd+Shift+S** on macOS), to reveal Switchboard. The screen stays dismissed for that tab's session, including sign-in redirects and reloads. Closing the tab ends that session. Normal Switchboard authentication is still required. Setup links keep their path and token behind the same screen. The tab keeps the title “Blocked Page” and Securly favicon after entry.
+
+The layout and typeface follow Securly's [documented block page](https://support.securly.com/hc/en-us/articles/4412660935191). All assets are served locally: the [original vector logo](https://www.securly.com/assets/images/securly-logo.svg), [official favicon](https://prod-web-assets-securly.s3.us-west-1.amazonaws.com/images/favicon-180x180.webp), Metropolis font, and the [gnome animation from Securly's verified GIPHY account](https://giphy.com/stickers/transparent-XG6BkoixSetZeKRTbY). The GIF uses the [full-resolution 922×756 source](https://media.giphy.com/media/XG6BkoixSetZeKRTbY/source.gif); reduced-motion preferences get its official still image. The blocking reason reads “Site is in Global Block List.” “Show more” expands blocking details. This uses the [documented no-permission-button variant](https://support.securly.com/hc/en-us/articles/206471348), without collecting or sending permission requests.
+
 ## Quick start with Docker
 
 ```sh

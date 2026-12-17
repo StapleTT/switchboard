@@ -7,6 +7,7 @@ import { Chat } from "./Chat.tsx";
 import { Connections } from "./Connections.tsx";
 import { Users } from "./Users.tsx";
 import { ChangePassword, Setup, SignIn } from "./SignIn.tsx";
+import { AccessScreen } from "./AccessScreen.tsx";
 
 function App() {
   const path = usePath();
@@ -31,4 +32,4 @@ function App() {
   return <Chat me={me} conversationId={m ? m[1] : null} />;
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><AccessScreen><App /></AccessScreen></StrictMode>);

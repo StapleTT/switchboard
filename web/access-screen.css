@@ -1,0 +1,65 @@
+@font-face {
+  font-family: "Block Metropolis";
+  src: url("/securly/metropolis-regular.otf") format("opentype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+html:not([data-entry="app"]) body { background: #fff; color-scheme: light; }
+
+.access-screen {
+  min-height: 100%;
+  padding: 48px 40px 80px;
+  background: #fff;
+  color: #637484;
+  color-scheme: light;
+  font: 400 16px/1.8 "Block Metropolis", Arial, sans-serif;
+  --ink: #171b1f;
+  --surface: #fff;
+}
+.access-screen ::selection { background: #0073e6; color: #fff; }
+.access-logo { position: absolute; top: 30px; left: 32px; width: 140px; min-height: 44px; display: flex; align-items: center; }
+.access-logo img { display: block; width: 100%; height: auto; }
+.access-heading { text-align: center; }
+.access-heading h1 { color: #000; font: inherit; font-size: 34px; line-height: 1.3; }
+.access-heading > p { margin: 30px 0 0; font-size: 18px; }
+.access-content {
+  display: grid;
+  grid-template-columns: minmax(0, 516px) minmax(0, 440px);
+  gap: 144px;
+  align-items: start;
+  max-width: 1100px;
+  margin: 84px auto 0;
+}
+.access-illustration { display: block; width: 100%; overflow: hidden; margin-top: 10px; }
+.access-illustration img { display: block; width: 100%; height: auto; }
+.access-details { min-width: 0; overflow-wrap: anywhere; }
+.access-details h2 { margin: 0 0 10px; color: #3d4852; font: inherit; }
+.access-details p { margin: 0; }
+.access-detail-group { margin-top: 28px; }
+.access-details a, .access-more { color: #5268df; text-decoration: underline; }
+.access-more {
+  display: inline;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+}
+.access-more:hover:not(:disabled) { background: none; color: #004d99; }
+.access-screen :focus-visible { outline: 2px solid #0073e6; outline-offset: 4px; }
+
+@media (max-width: 900px) {
+  .access-screen { padding: 120px 28px 48px; }
+  .access-heading h1 { font-size: 28px; }
+  .access-content { gap: 48px; margin-top: 60px; }
+}
+@media (max-width: 600px) {
+  .access-logo { width: 120px; top: 20px; left: 24px; }
+  .access-heading > p { font-size: 16px; margin-top: 20px; }
+  .access-content { grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 40px; }
+  .access-illustration { max-width: 340px; margin: 0 auto; }
+  .access-details { width: 100%; max-width: 440px; margin: 0 auto; }
+}
