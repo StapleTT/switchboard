@@ -5,11 +5,11 @@ import { existsSync } from "node:fs";
 if (existsSync(".env")) process.loadEnvFile(".env");
 
 // Dev: open http://localhost:5173 and set APP_URL=http://localhost:5173 so cookies and CSRF checks match.
-const api = "http://localhost:" + (process.env.PORT || 8787);
+const api = "http://127.0.0.1:" + (process.env.PORT || 8787);
 
 export default defineConfig({
   root: "web",
   plugins: [react()],
   build: { outDir: "../dist", emptyOutDir: true },
-  server: { proxy: { "/api/": api } },
+  server: { host: "0.0.0.0", proxy: { "/api/": api } },
 });
