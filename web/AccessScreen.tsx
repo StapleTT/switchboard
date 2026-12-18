@@ -1,8 +1,31 @@
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import "./access-screen.css";
 
 type Stage = "blocked" | "leaving" | "open" | "closing";
 type Reveal = { x: number; y: number; r: number; reduced: boolean };
+
+const blockedAddress = "/blocked?chromebook=true&reason=policyblacklist&categoryid=BL&policyid=1002&keyword=&url=d3d3LmNvb2xtYXRoZ2FtZXMuY29tLw==&ver=-&extension_id=ckecmkbnoanpgplccmnoikfmpcdladkc&extension_version=3.0.83&internal_ip=10.0.0.2&listType=BL";
+
+// Keep the real route in this history entry, including setup tokens, across cover reloads.
+// replaceState keeps the browser on this origin and avoids adding navigation steps.
+function showBlockedAddress() {
+  const returnTo = history.state?.switchboardReturnTo ?? (location.pathname === "/blocked" ? "/" : location.pathname + location.search + location.hash);
+  history.replaceState({ ...history.state, switchboardReturnTo: returnTo }, "", blockedAddress);
+}
+
+function restoreAppAddress() {
+  const returnTo = history.state?.switchboardReturnTo;
+  if (typeof returnTo !== "string") return;
+  const url = new URL(returnTo, location.origin);
+  if (url.origin !== location.origin) return;
+  const { switchboardReturnTo: _, ...state } = history.state;
+  history.replaceState(state, "", url);
+}
+
+const blockedTimeFormat = new Intl.DateTimeFormat("en-US", {
+  weekday: "long", month: "2-digit", day: "2-digit", year: "2-digit",
+  hour: "2-digit", minute: "2-digit", hour12: true, timeZoneName: "short",
+});
 
 const HideContext = createContext<() => void>(() => {});
 /** Puts the blocked page back over the app. */
@@ -12,14 +35,44 @@ export const useHideApp = () => useContext(HideContext);
 export function AccessScreen({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<Stage>(document.documentElement.dataset.entry === "app" ? "open" : "blocked");
   const [expanded, setExpanded] = useState(false);
-  const [blockedAt, setBlockedAt] = useState(() => new Date().toLocaleString());
+  const [blockedAt, setBlockedAt] = useState(() => new Date());
+  const [externalIp, setExternalIp] = useState("Loading…");
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const app = useRef<HTMLDivElement>(null);
   const logo = useRef<HTMLImageElement>(null);
 
+  useLayoutEffect(() => {
+    if (stage === "blocked") showBlockedAddress();
+  }, [stage]);
+
+  const blocked = stage === "blocked";
+  useEffect(() => {
+    if (!blocked) return;
+    const controller = new AbortController();
+    setExternalIp("Loading…");
+    // Look up the browser's public address, not the server's or a LAN/proxy address.
+    // Never send the blocked-page query or cookies to the lookup service.
+    fetch("https://api64.ipify.org?format=json", {
+      credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("IP lookup failed");
+      const { ip } = await response.json();
+      if (typeof ip !== "string" || ip.length > 45 || !/^[\da-f:.]+$/i.test(ip)) throw new Error("Invalid IP");
+      // URL parsing validates IPv6 syntax and IPv4 octet ranges.
+      const host = new URL(`http://${ip.includes(":") ? `[${ip}]` : ip}/`).hostname;
+      if (!ip.includes(":") && !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip)) throw new Error("Invalid IP");
+      if (!controller.signal.aborted) setExternalIp(host.replace(/^\[|\]$/g, ""));
+    }).catch(() => {
+      if (!controller.signal.aborted) setExternalIp("Unavailable");
+    });
+    return () => controller.abort();
+  }, [blocked]);
+
   // The app mounts on top, clipped to nothing, and then opens as a circle from the logo.
   // The wrapper never changes, so finishing never remounts the app.
   function enter() {
+    restoreAppAddress();
     try { sessionStorage.setItem("switchboard-entry", "open"); } catch { /* Storage may be disabled. */ }
     const b = logo.current?.getBoundingClientRect();
     const x = b ? b.left + b.width / 2 : 0;
@@ -32,9 +85,10 @@ export function AccessScreen({ children }: { children: ReactNode }) {
   // Hiding plays the entry backwards (see the "closing" effect). Mid-reveal there is nothing to
   // play back, so the cover just returns.
   function hide() {
+    showBlockedAddress();
     try { sessionStorage.removeItem("switchboard-entry"); } catch { /* Storage may be disabled. */ }
     setExpanded(false);
-    setBlockedAt(new Date().toLocaleString());
+    setBlockedAt(new Date());
     setStage((s) => (s === "open" ? "closing" : s === "leaving" ? "blocked" : s));
   }
 
@@ -117,20 +171,23 @@ export function AccessScreen({ children }: { children: ReactNode }) {
             </picture>
             <section className="access-details" aria-labelledby="blocking-details">
               <h2 id="blocking-details">Blocking details</h2>
-              <p>URL: {location.host}</p>
-              <p>Reason: Site is in Global Block List</p>
-              <div id="blocking-more" hidden={!expanded}>
-                <div className="access-detail-group">
-                  <p>Category: Artificial Intelligence</p>
-                  <p>Policy: Default Policy</p>
-                </div>
-                <div className="access-detail-group">
-                  <p>Date and time: {blockedAt}</p>
-                  <p>Filtering method: Chrome Extension</p>
-                  <p>Refer to <a href="https://support.securly.com/hc/en-us/articles/4412660935191" target="_blank" rel="noreferrer">KB article</a> for explanation of blocking details</p>
+              <p>URL: www.coolmathgames.com/</p>
+              <p>Reason: Site is in policy Block List</p>
+              <div id="blocking-more" className="access-more-content" data-expanded={expanded} aria-hidden={!expanded} inert={!expanded || undefined}>
+                <div className="access-more-inner">
+                  <div className="access-detail-group">
+                    <p>Category: Games</p>
+                    <p>Policy: Default Policy</p>
+                  </div>
+                  <div className="access-detail-group">
+                    <p>Date and time: {blockedTimeFormat.format(blockedAt).replace(/ (AM|PM)/, "$1")}</p>
+                    <p>External IP: {externalIp}</p>
+                    <p>Filtering methods: Extension</p>
+                    <p>Refer to <a href="https://support.securly.com/hc/en-us/articles/4412660935191" target="_blank" rel="noreferrer">KB article</a> for explanation of blocking details</p>
+                  </div>
                 </div>
               </div>
-              <button className="access-more" type="button" aria-expanded={expanded} aria-controls="blocking-more" onClick={() => setExpanded(!expanded)}>
+              <button className="access-more" type="button" aria-expanded={expanded} aria-controls="blocking-more" onClick={() => setExpanded((value) => !value)}>
                 {expanded ? "Show less" : "Show more"}
               </button>
             </section>

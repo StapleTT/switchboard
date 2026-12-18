@@ -42,6 +42,14 @@ html:not([data-entry="app"]) body { background: #fff; color-scheme: light; }
 .access-details h2 { margin: 0 0 10px; color: #3d4852; font: inherit; }
 .access-details p { margin: 0; }
 .access-detail-group { margin-top: 28px; }
+.access-more-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 300ms ease, visibility 300ms;
+}
+.access-more-content[data-expanded="true"] { grid-template-rows: 1fr; visibility: visible; }
+.access-more-inner { min-height: 0; overflow: hidden; }
 .access-details a, .access-more { color: #5268df; text-decoration: underline; }
 .access-more {
   display: inline;
@@ -54,6 +62,10 @@ html:not([data-entry="app"]) body { background: #fff; color-scheme: light; }
 }
 .access-more:hover:not(:disabled) { background: none; color: #004d99; }
 .access-screen :focus-visible { outline: 2px solid #0073e6; outline-offset: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .access-more-content { transition: none; }
+}
 
 @media (max-width: 900px) {
   .access-screen { padding: 120px 28px 48px; }

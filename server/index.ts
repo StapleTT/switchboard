@@ -18,7 +18,7 @@ app.use(secureHeaders({
     imgSrc: ["'self'", "data:"],
     fontSrc: ["'self'", "data:"],
     styleSrc: ["'self'", "'unsafe-inline'"],
-    connectSrc: ["'self'"],
+    connectSrc: ["'self'", "https://api64.ipify.org"],
     objectSrc: ["'none'"],
     frameAncestors: ["'none'"],
   },
