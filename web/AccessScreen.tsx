@@ -220,7 +220,7 @@ export function AccessScreen({ children }: { children: ReactNode }) {
               <div id="blocking-more" className="access-more-content" data-expanded={expanded} aria-hidden={!expanded} inert={!expanded || undefined}>
                 <div className="access-more-inner">
                   <div className="access-detail-group">
-                    <p>Category: Games</p>
+                    <p>Category: Anonymous Proxies</p>
                     <p>Policy: Default Policy</p>
                   </div>
                   <div className="access-detail-group">
