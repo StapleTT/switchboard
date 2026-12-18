@@ -1,6 +1,17 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Kind } from "./api.ts";
+import { useHideApp } from "./AccessScreen.tsx";
+
+// The wordmark doubles as the way back to the blocked page.
+export function Brand() {
+  const hide = useHideApp();
+  return (
+    <button type="button" className="brand" aria-label="Hide Switchboard" title="Hide" onClick={hide}>
+      <span className="brand-dots" aria-hidden="true" data-hide-origin><i /><i /><i /></span>Switchboard
+    </button>
+  );
+}
 
 // ---- routing (tiny: pushState + popstate) ----
 export function navigate(to: string) {
@@ -53,6 +64,7 @@ const paths: Record<string, string> = {
   back: "M15 18l-6-6 6-6",
   clock: "M12 7v5l3 2M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18z",
   plus: "M12 5v14M5 12h14",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
   lock: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z",
   users: "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.9M15.5 3.1a3.5 3.5 0 0 1 0 6.8",
   plug: "M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4",

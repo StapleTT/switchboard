@@ -5,7 +5,7 @@ import {
   type Conversation, type ConversationSummary, type LiveProvider, type Me, type Message, type Selection,
 } from "./api.ts";
 import { ModelMenu } from "./ModelMenu.tsx";
-import { Icon, Link, navigate, ProviderMark, useTheme, WaitDots } from "./ui.tsx";
+import { Brand, Icon, Link, navigate, ProviderMark, useTheme, WaitDots } from "./ui.tsx";
 
 type ModelsResponse = { providers: LiveProvider[]; defaults: { provider: string; model: string | null } };
 
@@ -22,18 +22,21 @@ function settle(providers: LiveProvider[], sel: Selection | null): Selection | n
   return q ? { provider: q.id, model: q.models[0].id } : null;
 }
 
-function Sidebar({ me, conversations, activeId }: { me: Me; conversations: ConversationSummary[]; activeId: string | null }) {
+function Sidebar({ me, conversations, activeId, onDelete }: {
+  me: Me; conversations: ConversationSummary[]; activeId: string | null; onDelete: (c: ConversationSummary) => void;
+}) {
   const [theme, toggleTheme] = useTheme();
   const admin = me.role === "owner" || me.role === "admin";
   return (
     <nav className="sidebar" aria-label="Main">
-      <div className="brand"><span className="brand-dots" aria-hidden="true"><i /><i /><i /></span>Switchboard</div>
+      <Brand />
       <button className="btn-primary new-chat" onClick={() => navigate("/")}><Icon name="plus" />New chat</button>
       <h2 className="side-label" id="recent-label">Recent</h2>
       <ul className="recent" aria-labelledby="recent-label">
         {conversations.map((c) => (
-          <li key={c.id}>
+          <li key={c.id} className="recent-item">
             <Link to={`/c/${c.id}`} className="nav-item" aria-current={c.id === activeId ? "page" : undefined}><span>{c.title}</span></Link>
+            <button className="recent-delete" aria-label={`Delete ${c.title}`} title="Delete" onClick={() => onDelete(c)}><Icon name="trash" size={16} /></button>
           </li>
         ))}
         {!conversations.length && <li className="muted small" style={{ padding: "4px 10px" }}>No chats yet</li>}
@@ -241,13 +244,27 @@ export function Chat({ me, conversationId }: { me: Me; conversationId: string | 
     loadConversations();
   }
 
+  async function deleteConversation(c: ConversationSummary) {
+    try {
+      await api(`/api/conversations/${c.id}`, { method: "DELETE" });
+    } catch (e) {
+      alert((e as Error).message);
+      return;
+    }
+    if (c.id === conversationId) {
+      ctrl.current?.abort();
+      navigate("/");
+    }
+    loadConversations();
+  }
+
   const messages = conv?.messages || [];
   const last = messages[messages.length - 1];
   const placeholder = `Message ${current ? providerName(current) : ""}…`.replace("  ", " ");
 
   return (
     <div className="shell">
-      <Sidebar me={me} conversations={conversations} activeId={conversationId} />
+      <Sidebar me={me} conversations={conversations} activeId={conversationId} onDelete={deleteConversation} />
       <main className="main">
         <header className="chat-header">
           {conv && editingTitle ? (
@@ -259,6 +276,11 @@ export function Chat({ me, conversationId }: { me: Me; conversationId: string | 
           ) : (
             <button className="chat-title" disabled={!conv} onClick={() => setEditingTitle(true)} title={conv ? "Rename" : undefined}>
               <h1 style={{ fontSize: 15, fontWeight: 600 }}>{conv?.title || "New chat"}</h1>
+            </button>
+          )}
+          {conv && (
+            <button className="btn-ghost btn-danger chat-delete" aria-label="Delete chat" title="Delete chat" onClick={() => deleteConversation(conv)}>
+              <Icon name="trash" size={16} />
             </button>
           )}
         </header>

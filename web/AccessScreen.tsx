@@ -1,14 +1,18 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import "./access-screen.css";
 
-type Stage = "blocked" | "leaving" | "open";
+type Stage = "blocked" | "leaving" | "open" | "closing";
 type Reveal = { x: number; y: number; r: number; reduced: boolean };
+
+const HideContext = createContext<() => void>(() => {});
+/** Puts the blocked page back over the app. */
+export const useHideApp = () => useContext(HideContext);
 
 // This only conceals the UI. The existing server authentication still owns access.
 export function AccessScreen({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<Stage>(document.documentElement.dataset.entry === "app" ? "open" : "blocked");
   const [expanded, setExpanded] = useState(false);
-  const [blockedAt] = useState(() => new Date().toLocaleString());
+  const [blockedAt, setBlockedAt] = useState(() => new Date().toLocaleString());
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const app = useRef<HTMLDivElement>(null);
   const logo = useRef<HTMLImageElement>(null);
@@ -23,6 +27,15 @@ export function AccessScreen({ children }: { children: ReactNode }) {
     const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 2;
     setReveal({ x, y, r, reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
     setStage("leaving");
+  }
+
+  // Hiding plays the entry backwards (see the "closing" effect). Mid-reveal there is nothing to
+  // play back, so the cover just returns.
+  function hide() {
+    try { sessionStorage.removeItem("switchboard-entry"); } catch { /* Storage may be disabled. */ }
+    setExpanded(false);
+    setBlockedAt(new Date().toLocaleString());
+    setStage((s) => (s === "open" ? "closing" : s === "leaving" ? "blocked" : s));
   }
 
   useEffect(() => {
@@ -53,12 +66,17 @@ export function AccessScreen({ children }: { children: ReactNode }) {
       const fallback = setTimeout(finish, 3000); // e.g. the tab went to the background mid-reveal
       return () => { cancelAnimationFrame(raf); clearTimeout(fallback); anim?.cancel(); };
     }
-    if (stage !== "blocked") return;
+    if (stage === "closing" && app.current && logo.current) return close(app.current, logo.current, () => setStage("blocked"));
+  }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ctrl/Cmd+Shift+S toggles: opens from the blocked page, hides from anywhere in the app.
+  useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "s" && !event.altKey) {
-        event.preventDefault();
-        enter();
-      }
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey || event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+      if (event.repeat) return; // holding the keys must not flicker between the two
+      if (stage === "blocked") enter();
+      else hide();
     };
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
@@ -67,21 +85,23 @@ export function AccessScreen({ children }: { children: ReactNode }) {
   const leaving = stage === "leaving";
   // Outside the reveal the wrapper generates no box, so the app lays out exactly as if it were not there.
   // During it, the wrapper covers the page and stays hidden until the animation's first frame takes over.
+  const cover: CSSProperties = { position: "fixed", inset: 0, zIndex: 1000, background: "var(--bg)", willChange: "clip-path, opacity" };
+  const closing = stage === "closing";
   const style: CSSProperties = leaving && reveal
-    ? { position: "fixed", inset: 0, zIndex: 1000, background: "var(--bg)", willChange: "clip-path, opacity",
-        ...(reveal.reduced ? { opacity: 0 } : { clipPath: `circle(0px at ${reveal.x}px ${reveal.y}px)` }) }
-    : { display: "contents" };
+    ? { ...cover, ...(reveal.reduced ? { opacity: 0 } : { clipPath: `circle(0px at ${reveal.x}px ${reveal.y}px)` }) }
+    : closing ? cover : { display: "contents" };
 
   return (
     <>
-      <div ref={app} style={style}>
-        {stage !== "blocked" && children}
+      <div ref={app} style={style} inert={closing || undefined}>
+        {stage !== "blocked" && <HideContext.Provider value={hide}>{children}</HideContext.Provider>}
       </div>
       {stage !== "open" && (
         <main
           className="access-screen"
+          data-stage={stage}
           aria-hidden={leaving || undefined}
-          inert={leaving || undefined}
+          inert={leaving || closing || undefined}
         >
           <a className="access-logo" href="#access" onClick={(event) => { event.preventDefault(); enter(); }}>
             <img ref={logo} src="/securly/logo.svg" width="1490" height="389" alt="Securly" />
@@ -97,7 +117,7 @@ export function AccessScreen({ children }: { children: ReactNode }) {
             </picture>
             <section className="access-details" aria-labelledby="blocking-details">
               <h2 id="blocking-details">Blocking details</h2>
-              <p>URL: {location.host}{location.pathname}</p>
+              <p>URL: {location.host}</p>
               <p>Reason: Site is in Global Block List</p>
               <div id="blocking-more" hidden={!expanded}>
                 <div className="access-detail-group">
@@ -119,4 +139,82 @@ export function AccessScreen({ children }: { children: ReactNode }) {
       )}
     </>
   );
+}
+
+// The app closes as a circle into the Securly shield, the point the entry opened from, while the
+// Switchboard dots gather into one, run into that point, turn blue and swell into the shield; the wordmark then
+// wipes in from behind it. Returns a cleanup that cancels everything.
+function close(app: HTMLElement, logo: HTMLImageElement, done: () => void) {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const b = logo.getBoundingClientRect();
+  // The shield is the left 23% of the logo artwork, centred at 11.3% across.
+  const x = b.left + b.width * 0.113;
+  const y = b.top + b.height / 2;
+  const anims: Animation[] = [];
+  let undo = () => {};
+
+  if (reduced) {
+    anims.push(app.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-out", fill: "forwards" }));
+    anims.push(logo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out", fill: "forwards" }));
+  } else {
+    // A stand-in for the dots that can leave the app: the app itself is being clipped away.
+    // They gather into the middle one (feedback, at once), then travel as a single dot; the trip
+    // takes longer the farther it goes, so a dot from mid-screen does not jump.
+    let arrive = 200; // with no dots on screen (e.g. phones), the shield blooms as the app finishes closing
+    const dots = app.querySelector<HTMLElement>("[data-hide-origin]");
+    const d = dots?.getBoundingClientRect();
+    if (dots && d?.width) {
+      const ghost = dots.cloneNode(true) as HTMLElement;
+      Object.assign(ghost.style, { position: "fixed", left: `${d.left}px`, top: `${d.top}px`, margin: "0", zIndex: "1002", pointerEvents: "none" });
+      document.body.append(ghost);
+      dots.style.visibility = "hidden";
+      const centre = (el: Element) => { const c = el.getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2]; };
+      const [mx, my] = centre(ghost.children[1]);
+      const gather = 90;
+      const travel = Math.min(220, Math.max(90, 80 + Math.hypot(x - mx, y - my) * 0.3));
+      arrive = gather + travel;
+      const total = arrive + 60;
+      for (const dot of ghost.children) {
+        const [cx, cy] = centre(dot);
+        const to = `translate(${x - cx}px, ${y - cy}px) scale(1.6)`;
+        anims.push(dot.animate([
+          { transform: "none", easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+          { transform: `translateX(${mx - cx}px)`, opacity: 1, offset: gather / total, easing: "cubic-bezier(0.6, 0, 0.2, 1)" },
+          { transform: to, opacity: 1, backgroundColor: "#0073e6", offset: arrive / total },
+          { transform: to, opacity: 0, backgroundColor: "#0073e6" },
+        ], { duration: total, fill: "both" }));
+      }
+      undo = () => { ghost.remove(); dots.style.visibility = ""; };
+    }
+
+    // Timeline in ms. The circle ends as the dot lands, and the app fades over its last stretch,
+    // so no sliver of the app (dark in dark mode) is left around the shield.
+    const closeMs = Math.max(220, arrive + 20);
+    const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 2;
+    anims.push(app.animate(
+      [{ clipPath: `circle(${r}px at ${x}px ${y}px)` }, { clipPath: `circle(0px at ${x}px ${y}px)` }],
+      { duration: closeMs, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards" },
+    ));
+    anims.push(app.animate([{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration: closeMs, fill: "forwards" }));
+
+    // The shield takes over from the dot at its size (.3 of 32px ≈ the swollen dot), grows, and
+    // the wordmark wipes out from behind it.
+    const total = arrive + 260;
+    const at = (ms: number) => Math.max(0, ms) / total;
+    const shield = "inset(-2px 77% -2px -2px)";
+    const out = "cubic-bezier(0.16, 1, 0.3, 1)";
+    anims.push(logo.animate([
+      { opacity: 0, transform: "scale(.3)", clipPath: shield },
+      { opacity: 0, transform: "scale(.3)", clipPath: shield, offset: at(arrive - 10) },
+      { opacity: 1, transform: "scale(.3)", clipPath: shield, offset: at(arrive + 20), easing: out },
+      { opacity: 1, transform: "none", clipPath: shield, offset: at(arrive + 80), easing: out },
+      { opacity: 1, transform: "none", clipPath: "inset(-2px -2px -2px -2px)" },
+    ], { duration: total, fill: "forwards" }));
+  }
+
+  let over = false;
+  const finish = () => { if (!over) { over = true; done(); } };
+  Promise.all(anims.map((a) => a.finished)).then(finish, () => {});
+  const fallback = setTimeout(finish, 1500); // e.g. the tab went to the background mid-close
+  return () => { clearTimeout(fallback); anims.forEach((a) => a.cancel()); undo(); };
 }

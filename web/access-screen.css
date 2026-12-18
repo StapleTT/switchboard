@@ -19,8 +19,12 @@ html:not([data-entry="app"]) body { background: #fff; color-scheme: light; }
   --surface: #fff;
 }
 .access-screen ::selection { background: #0073e6; color: #fff; }
-.access-logo { position: absolute; top: 30px; left: 32px; width: 140px; min-height: 44px; display: flex; align-items: center; }
+.access-logo { position: absolute; top: 30px; left: 32px; width: 140px; min-height: 44px; display: flex; align-items: flex-start; padding-top: 4px; }
 .access-logo img { display: block; width: 100%; height: auto; }
+/* While the app closes into the shield, the logo draws above it; it starts hidden so no frame
+   shows it before the animation takes over. Origin = the shield's centre. */
+.access-screen[data-stage="closing"] .access-logo { z-index: 1001; }
+.access-screen[data-stage="closing"] .access-logo img { opacity: 0; transform-origin: 11.3% 50%; }
 .access-heading { text-align: center; }
 .access-heading h1 { color: #000; font: inherit; font-size: 34px; line-height: 1.3; }
 .access-heading > p { margin: 30px 0 0; font-size: 18px; }
@@ -57,7 +61,7 @@ html:not([data-entry="app"]) body { background: #fff; color-scheme: light; }
   .access-content { gap: 48px; margin-top: 60px; }
 }
 @media (max-width: 600px) {
-  .access-logo { width: 120px; top: 20px; left: 24px; }
+  .access-logo { width: 120px; top: 20px; left: 24px; padding-top: 6px; }
   .access-heading > p { font-size: 16px; margin-top: 20px; }
   .access-content { grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 40px; }
   .access-illustration { max-width: 340px; margin: 0 auto; }

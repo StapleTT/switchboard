@@ -154,6 +154,7 @@ chatRoutes.patch("/api/conversations/:id", async (c) => {
 chatRoutes.delete("/api/conversations/:id", (c) => {
   const conv = ownConversation(c.get("user"), c.req.param("id"));
   if (!conv) return c.json({ error: "Not found" }, 404);
+  streams.get(c.get("user").id)?.get(conv.id)?.abort("deleted");
   run("DELETE FROM conversations WHERE id = ?", conv.id);
   return c.json({ ok: true });
 });
@@ -263,6 +264,7 @@ chatRoutes.post("/api/conversations/:id/messages", async (c) => {
     if (reason === "too_slow") error = new ProviderError(`Stopped: the reply ran longer than ${MAX_REPLY_MS / 60_000} minutes.`, false);
     if (!error && !text && !reason) error = new ProviderError("The model returned an empty reply.");
     if (!text && reason && !error) return; // stopped before anything arrived: nothing to keep
+    if (!get("SELECT 1 FROM conversations WHERE id = ?", conv.id)) return; // chat deleted mid-reply
 
     const end = Date.now();
     const genSecs = firstAt ? (end - firstAt) / 1000 : 0;

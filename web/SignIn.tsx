@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "./api.ts";
-import { Icon, Link, navigate } from "./ui.tsx";
+import { Brand, Icon, Link, navigate } from "./ui.tsx";
 
 const ERRORS: Record<string, string> = {
   expired: "Your login has ended. Ask the person who gave you the code for a new one.",
@@ -23,7 +23,7 @@ function Card({ children }: { children: React.ReactNode }) {
   return (
     <main className="center">
       <div className="card signin">
-        <div className="brand"><span className="brand-dots" aria-hidden="true"><i /><i /><i /></span>Switchboard</div>
+        <Brand />
         {children}
       </div>
     </main>
