@@ -1,23 +1,42 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { openAppTab } from "./blank-tab.ts";
 import "./access-screen.css";
 
 type Stage = "blocked" | "leaving" | "open" | "closing";
 type Reveal = { x: number; y: number; r: number; reduced: boolean };
 
-const blockedAddress = "/blocked?chromebook=true&reason=policyblacklist&categoryid=BL&policyid=1002&keyword=&url=d3d3LmNvb2xtYXRoZ2FtZXMuY29tLw==&ver=-&extension_id=ckecmkbnoanpgplccmnoikfmpcdladkc&extension_version=3.0.83&internal_ip=10.0.0.2&listType=BL";
+const blockedAddress = "/blocked?chromebook=true&reason=policyblacklist&categoryid=BL&policyid=1002&keyword=&ver=-&extension_id=ckecmkbnoanpgplccmnoikfmpcdladkc&extension_version=3.0.83&internal_ip=10.0.0.2&listType=BL";
 
 // Keep the real route in this history entry, including setup tokens, across cover reloads.
 // replaceState keeps the browser on this origin and avoids adding navigation steps.
 function showBlockedAddress() {
+  const visitedUrl = visitedAddress();
   const returnTo = history.state?.switchboardReturnTo ?? (location.pathname === "/blocked" ? "/" : location.pathname + location.search + location.hash);
-  history.replaceState({ ...history.state, switchboardReturnTo: returnTo }, "", blockedAddress);
+  const address = new URL(blockedAddress, location.origin);
+  address.searchParams.set("url", btoa(visitedUrl));
+  history.replaceState({ ...history.state, switchboardReturnTo: returnTo }, "", address);
+  return visitedUrl;
+}
+
+function appAddress() {
+  const returnTo = history.state?.switchboardReturnTo;
+  const fallback = location.pathname === "/blocked" ? "/" : location.href;
+  const url = new URL(typeof returnTo === "string" ? returnTo : fallback, location.origin);
+  return url.origin === location.origin ? url : new URL("/", location.origin);
+}
+
+function visitedAddress() {
+  const url = appAddress();
+  // Display the visited route without copying login secrets or the removed email into the cover.
+  if (url.pathname === "/setup" && url.searchParams.has("token")) url.searchParams.delete("token");
+  if (url.searchParams.has("useremail")) url.searchParams.delete("useremail");
+  url.username = "";
+  url.password = "";
+  return url.href;
 }
 
 function restoreAppAddress() {
-  const returnTo = history.state?.switchboardReturnTo;
-  if (typeof returnTo !== "string") return;
-  const url = new URL(returnTo, location.origin);
-  if (url.origin !== location.origin) return;
+  const url = appAddress();
   const { switchboardReturnTo: _, ...state } = history.state;
   history.replaceState(state, "", url);
 }
@@ -36,13 +55,19 @@ export function AccessScreen({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<Stage>(document.documentElement.dataset.entry === "app" ? "open" : "blocked");
   const [expanded, setExpanded] = useState(false);
   const [blockedAt, setBlockedAt] = useState(() => new Date());
+  const [visitedUrl, setVisitedUrl] = useState(visitedAddress);
   const [externalIp, setExternalIp] = useState("Loading…");
+  const [entryError, setEntryError] = useState("");
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const app = useRef<HTMLDivElement>(null);
   const logo = useRef<HTMLImageElement>(null);
+  const appTab = useRef<Window | null>(null);
 
   useLayoutEffect(() => {
-    if (stage === "blocked") showBlockedAddress();
+    if (window.frameElement?.hasAttribute("data-switchboard-app")) {
+      window.frameElement.setAttribute("data-switchboard-entry", stage === "blocked" || stage === "closing" ? "blocked" : "app");
+    }
+    if (stage === "blocked") setVisitedUrl(showBlockedAddress());
   }, [stage]);
 
   const blocked = stage === "blocked";
@@ -72,8 +97,13 @@ export function AccessScreen({ children }: { children: ReactNode }) {
   // The app mounts on top, clipped to nothing, and then opens as a circle from the logo.
   // The wrapper never changes, so finishing never remounts the app.
   function enter() {
+    if (!window.frameElement?.hasAttribute("data-switchboard-app")) {
+      setEntryError("");
+      if (appTab.current && !appTab.current.closed) appTab.current.focus();
+      else appTab.current = openAppTab(appAddress(), setEntryError);
+      return;
+    }
     restoreAppAddress();
-    try { sessionStorage.setItem("switchboard-entry", "open"); } catch { /* Storage may be disabled. */ }
     const b = logo.current?.getBoundingClientRect();
     const x = b ? b.left + b.width / 2 : 0;
     const y = b ? b.top + b.height / 2 : 0;
@@ -85,8 +115,7 @@ export function AccessScreen({ children }: { children: ReactNode }) {
   // Hiding plays the entry backwards (see the "closing" effect). Mid-reveal there is nothing to
   // play back, so the cover just returns.
   function hide() {
-    showBlockedAddress();
-    try { sessionStorage.removeItem("switchboard-entry"); } catch { /* Storage may be disabled. */ }
+    setVisitedUrl(showBlockedAddress());
     setExpanded(false);
     setBlockedAt(new Date());
     setStage((s) => (s === "open" ? "closing" : s === "leaving" ? "blocked" : s));
@@ -132,8 +161,22 @@ export function AccessScreen({ children }: { children: ReactNode }) {
       if (stage === "blocked") enter();
       else hide();
     };
+    // Keyboard events do not bubble across iframe boundaries. Listen in the blank wrapper too.
+    const wrapper = window.frameElement?.hasAttribute("data-switchboard-app") ? window.parent : null;
+    const attachWrapper = () => wrapper?.addEventListener("keydown", shortcut);
+    const detachWrapper = () => wrapper?.removeEventListener("keydown", shortcut);
     window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
+    attachWrapper();
+    // Full-page sign-in redirects and frame reloads do not unmount React. Remove the old
+    // wrapper listener on navigation, and restore it if this document returns from history.
+    window.addEventListener("pagehide", detachWrapper);
+    window.addEventListener("pageshow", attachWrapper);
+    return () => {
+      window.removeEventListener("keydown", shortcut);
+      window.removeEventListener("pagehide", detachWrapper);
+      window.removeEventListener("pageshow", attachWrapper);
+      detachWrapper();
+    };
   }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leaving = stage === "leaving";
@@ -157,12 +200,13 @@ export function AccessScreen({ children }: { children: ReactNode }) {
           aria-hidden={leaving || undefined}
           inert={leaving || closing || undefined}
         >
-          <a className="access-logo" href="#access" onClick={(event) => { event.preventDefault(); enter(); }}>
+          <div className="access-logo">
             <img ref={logo} src="/securly/logo.svg" width="1490" height="389" alt="Securly" />
-          </a>
+          </div>
           <header className="access-heading">
             <h1>Looks like this page isn't allowed</h1>
             <p>This page has been blocked by your network administrator.</p>
+            {entryError && <p role="alert">{entryError}</p>}
           </header>
           <div className="access-content">
             <picture className="access-illustration">
@@ -171,7 +215,7 @@ export function AccessScreen({ children }: { children: ReactNode }) {
             </picture>
             <section className="access-details" aria-labelledby="blocking-details">
               <h2 id="blocking-details">Blocking details</h2>
-              <p>URL: www.coolmathgames.com/</p>
+              <p>URL: {visitedUrl}</p>
               <p>Reason: Site is in policy Block List</p>
               <div id="blocking-more" className="access-more-content" data-expanded={expanded} aria-hidden={!expanded} inert={!expanded || undefined}>
                 <div className="access-more-inner">

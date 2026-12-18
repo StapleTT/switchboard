@@ -10,6 +10,15 @@ const api = "http://127.0.0.1:" + (process.env.PORT || 8787);
 export default defineConfig({
   root: "web",
   plugins: [react()],
-  build: { outDir: "../dist", emptyOutDir: true },
+  build: {
+    outDir: "../dist", emptyOutDir: true, manifest: true, sourcemap: false,
+    rolldownOptions: {
+      output: {
+        entryFileNames: "assets/[hash].js",
+        chunkFileNames: "assets/[hash].js",
+        assetFileNames: "assets/[hash][extname]",
+      },
+    },
+  },
   server: { host: "0.0.0.0", proxy: { "/api/": api } },
 });

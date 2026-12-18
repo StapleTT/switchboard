@@ -2,13 +2,13 @@ import { env } from "./env.ts";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { serve } from "@hono/node-server";
-import { serveStatic } from "@hono/node-server/serve-static";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { authRoutes, bootstrapOwner, type Env } from "./auth.ts";
 import { chatRoutes } from "./chat.ts";
 import { userRoutes } from "./users.ts";
 import { connectionRoutes } from "./connections.ts";
 import { ensureDefaultProviders, startPoller } from "./providers/index.ts";
+import { frontendRoutes } from "./frontend.ts";
 
 const app = new Hono<Env>();
 
@@ -20,7 +20,7 @@ app.use(secureHeaders({
     styleSrc: ["'self'", "'unsafe-inline'"],
     connectSrc: ["'self'", "https://api64.ipify.org"],
     objectSrc: ["'none'"],
-    frameAncestors: ["'none'"],
+    frameAncestors: ["'self'"],
   },
 }));
 
@@ -32,9 +32,7 @@ app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 
 // Built frontend; every other path is the single-page app.
 if (existsSync("dist/index.html")) {
-  const index = readFileSync("dist/index.html", "utf8");
-  app.use("/*", serveStatic({ root: "./dist" }));
-  app.get("*", (c) => c.html(index));
+  app.route("/", frontendRoutes("./dist"));
 }
 
 ensureDefaultProviders();

@@ -4,7 +4,11 @@
   var entry = "blocked";
   try {
     t = localStorage.getItem("theme");
-    if (sessionStorage.getItem("switchboard-entry") === "open") entry = "app";
+  } catch (_) {}
+  try {
+    if (window.frameElement && window.frameElement.hasAttribute("data-switchboard-app")) {
+      entry = window.frameElement.getAttribute("data-switchboard-entry") === "app" ? "app" : "blocked";
+    }
   } catch (_) {}
   document.documentElement.dataset.entry = entry;
   if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
